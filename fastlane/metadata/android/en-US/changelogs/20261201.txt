@@ -1,0 +1,2 @@
+- Setup approval poll offers Retry, sends a 5xx read once, pauses while not in front, keeps 2 s past its deadline
+- Queue chat notices so each one shows in turn
