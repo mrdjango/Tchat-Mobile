@@ -1,8 +1,5 @@
 package com.garfiec.librechat.feature.chat.screen
 
-import com.garfiec.librechat.feature.chat.tchat.ComposerTrayExtras
-import com.garfiec.librechat.feature.chat.tchat.imageGenIndicatorLabel
-import com.garfiec.librechat.feature.chat.tchat.imageOptionItems
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -106,6 +103,9 @@ import com.garfiec.librechat.feature.chat.prompts.components.VariableInputDialog
 import com.garfiec.librechat.feature.chat.resources.Res
 import com.garfiec.librechat.feature.chat.resources.mcp_cancel_sign_in_failed
 import com.garfiec.librechat.feature.chat.resources.mcp_sign_in_failed
+import com.garfiec.librechat.feature.chat.tchat.ComposerTrayExtras
+import com.garfiec.librechat.feature.chat.tchat.imageGenIndicatorLabel
+import com.garfiec.librechat.feature.chat.tchat.imageOptionItems
 import com.garfiec.librechat.feature.chat.util.DraftItemTap
 import com.garfiec.librechat.feature.chat.util.DraftUploadProgress
 import com.garfiec.librechat.feature.chat.util.ModelPick
