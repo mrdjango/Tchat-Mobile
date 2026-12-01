@@ -41,7 +41,8 @@ permissions:
 jobs:
   build:
     name: Build
-    if: github.event_name != 'release' || !github.event.release.draft
+    # TCHAT: upstream's Switchboard site; the fork has no Pages site, and Deploy is skipped with this job.
+    if: github.repository == 'garfiec/Librechat-Mobile' && (github.event_name != 'release' || !github.event.release.draft)
     runs-on: ubuntu-latest
 
     steps:
