@@ -21,9 +21,11 @@ import com.garfiec.librechat.feature.chat.viewmodel.MessagesState
 import com.garfiec.librechat.feature.chat.viewmodel.ModelChoice
 import com.garfiec.librechat.feature.chat.viewmodel.ModelSelectionState
 import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
+import io.mockk.verify
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -66,6 +68,7 @@ class MessageEditingDelegateTest {
         holdsSend: Boolean = false,
         codeWorkspace: () -> CodeWorkspaceSubmission? = { CodeWorkspaceSubmission.NONE },
         val messageRepository: MessageRepository = mockk(relaxed = true),
+        val treeDelegate: MessageTreeDelegate = mockk(relaxed = true),
     ) {
         val flow = MutableStateFlow(
             ChatUiState(
@@ -86,7 +89,7 @@ class MessageEditingDelegateTest {
             handle = MessageEditingHandle(ChatStateHandle(flow, CoroutineScope(Dispatchers.Unconfined))),
             chatRepository = chatRepository,
             messageRepository = messageRepository,
-            treeDelegate = mockk(relaxed = true),
+            treeDelegate = treeDelegate,
             streamingManager = mockk(relaxed = true),
             requestBuilder = mockk<ChatRequestBuilder>(relaxed = true),
             // The readiness gate normally lets the send through; `refuseSend` exercises the path
@@ -271,6 +274,31 @@ class MessageEditingDelegateTest {
         assertThat(sent.codeWorkspace).isNull()
     }
 
+    @Test
+    fun `regenerate sends nothing for a reply with no user turn to replay`() = runTest {
+        val manual = MessageContentPart(type = ContentType.SUMMARY, text = "summary", initiatedBy = "user")
+        val chained = Message(messageId = "a2", conversationId = "c1", parentMessageId = "a1", text = "chained")
+        val atRoot = Message(messageId = "a0", conversationId = "c1", text = "root reply")
+        val summaryOnUser = reply(manual)
+        val summaryOnReply = chained.copy(content = listOf(manual))
+        val cases = mapOf(
+            "chained onto a reply" to (listOf(userTurn, reply(), chained) to "a2"),
+            "at the root" to (listOf(atRoot) to "a0"),
+            "manual compaction on a user turn" to (listOf(userTurn, summaryOnUser) to "a1"),
+            "manual compaction on a reply" to (listOf(userTurn, reply(), summaryOnReply) to "a2"),
+        )
+        for ((name, case) in cases) {
+            val f = Fixture(case.first)
+            f.delegate.regenerateMessage(case.second)
+            assertWithMessage(name).that(f.chatRepository.sent.map { it.text }).isEmpty()
+            assertWithMessage(name).that(f.readinessWaits).isEqualTo(0)
+        }
+
+        val f = Fixture(listOf(userTurn, reply()))
+        f.delegate.regenerateMessage("a1")
+        assertThat(f.chatRepository.sent.single().text).isEqualTo(userTurn.text)
+    }
+
     // ── Seeding ──────────────────────────────────────────────────────
 
     @Test
@@ -407,6 +435,18 @@ class MessageEditingDelegateTest {
     }
 
     @Test
+    fun `continue asks for a new reply id and keeps the stopped one`() = runTest {
+        val f = Fixture(listOf(userTurn, reply()))
+
+        f.delegate.continueGeneration()
+
+        val sent = f.chatRepository.sent.single()
+        assertThat(sent.responseMessageId).isEqualTo("a1_")
+        assertThat(sent.isContinued).isTrue()
+        verify { f.treeDelegate.anchorStreamTo("u1") }
+    }
+
+    @Test
     fun `a rerun with two changed parts sends nothing and waits for a save`() = runTest {
         val f = Fixture(listOf(userTurn, reply(textPart("first"), textPart("second"))))
 
@@ -460,6 +500,19 @@ class MessageEditingDelegateTest {
         assertThat(sent.isRegenerate).isFalse()
         assertThat(sent.editedContent).isNull()
         assertThat(sent.userMessageId).isNotNull()
+    }
+
+    @Test
+    fun `editing a quoted user turn resubmits its quotes`() = runTest {
+        val f = Fixture(listOf(userTurn.copy(quotes = listOf("quoted"))))
+
+        f.delegate.startEditing("u1")
+        f.delegate.onEditTextChanged("summarize this briefly")
+        f.delegate.rerunEdit()
+
+        val sent = f.chatRepository.sent.single()
+        assertThat(sent.quotes).containsExactly("quoted")
+        assertThat(f.state.messages.single { it.messageId == sent.userMessageId }.quotes).containsExactly("quoted")
     }
 
     @Test
@@ -549,6 +602,24 @@ class MessageEditingDelegateTest {
         assertThat(sent.editedContent).isNull()
         assertThat(sent.isRegenerate).isFalse()
         assertThat(sent.userMessageId).isNotNull()
+    }
+
+    @Test
+    fun `a quoted user turn with content parts reruns with its quotes`() = runTest {
+        val userParts = Message(
+            messageId = "u2",
+            conversationId = "c1",
+            isCreatedByUser = true,
+            content = listOf(textPart("a")),
+            quotes = listOf("quoted"),
+        )
+        val f = Fixture(listOf(userParts))
+
+        f.delegate.startEditing("u2")
+        f.delegate.onEditPartTextChanged(0, "a edited")
+        f.delegate.rerunEdit()
+
+        assertThat(f.chatRepository.sent.single().quotes).containsExactly("quoted")
     }
 
     @Test

@@ -5,13 +5,6 @@ import com.garfiec.librechat.core.common.BackendBuildClass
 import com.garfiec.librechat.core.common.DetectedBackend
 import com.garfiec.librechat.core.common.result.ApiException
 import com.garfiec.librechat.core.common.result.Result
-import com.garfiec.librechat.core.data.datastore.ChatFontSize
-import com.garfiec.librechat.core.data.datastore.ChatHeaderAlignment
-import com.garfiec.librechat.core.data.datastore.ChatHeaderContent
-import com.garfiec.librechat.core.data.datastore.ContextBarPlacement
-import com.garfiec.librechat.core.data.datastore.DuringRunAction
-import com.garfiec.librechat.core.data.datastore.StarredModelsDisplay
-import com.garfiec.librechat.core.data.datastore.UploadRoutingMode
 import com.garfiec.librechat.core.model.AskUserQuestionItem
 import com.garfiec.librechat.core.model.AskUserQuestionRequest
 import com.garfiec.librechat.core.model.EndpointConfig
@@ -20,14 +13,25 @@ import com.garfiec.librechat.core.model.PendingActionPayload
 import com.garfiec.librechat.core.model.PendingActionTypes
 import com.garfiec.librechat.core.model.PendingSteer
 import com.garfiec.librechat.core.model.StreamEvent
+import com.garfiec.librechat.core.model.preferences.ChatFontSize
+import com.garfiec.librechat.core.model.preferences.ChatHeaderAlignment
+import com.garfiec.librechat.core.model.preferences.ChatHeaderContent
+import com.garfiec.librechat.core.model.preferences.ContextBarPlacement
+import com.garfiec.librechat.core.model.preferences.DuringRunAction
+import com.garfiec.librechat.core.model.preferences.StarredModelsDisplay
+import com.garfiec.librechat.core.model.preferences.UploadRoutingMode
 import com.garfiec.librechat.core.model.request.ChatResumeRequest
 import com.garfiec.librechat.core.model.request.SteerRequest
+import com.garfiec.librechat.core.model.response.ChatAbortResponse
 import com.garfiec.librechat.core.model.response.ChatResumeResponse
 import com.garfiec.librechat.core.model.response.ChatStatusResponse
 import com.garfiec.librechat.core.model.response.SteerResponse
+import com.garfiec.librechat.feature.chat.components.AttachedFile
+import com.garfiec.librechat.feature.chat.util.AbortFrameFixtures
 import com.garfiec.librechat.feature.chat.util.AskAnswerDraft
 import com.garfiec.librechat.feature.chat.viewmodel.delegate.PickedFile
 import com.garfiec.librechat.feature.chat.viewmodel.delegate.PlatformFileHandler
+import com.garfiec.librechat.feature.chat.viewmodel.delegate.awaitUploadsThenSend
 import com.google.common.truth.Truth.assertThat
 import io.mockk.CapturingSlot
 import io.mockk.coEvery
@@ -42,10 +46,12 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -84,6 +90,7 @@ import org.junit.Test
  * `advanceUntilIdle()`.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
+@Suppress("LargeClass") // debt: 978-line file
 class ChatViewModelDuringRunSendTest {
 
     private val testDispatcher = UnconfinedTestDispatcher()
@@ -312,6 +319,88 @@ class ChatViewModelDuringRunSendTest {
             coVerify(exactly = 0) { chatRepository.steerChat(any()) }
             assertThat(vm.uiState.value.messageQueue.map { it.text }).containsExactly(TEXT)
         }
+
+    @Test
+    fun `send during a run with a file attached queues instead of steering`() {
+        val file = AttachedFile(uri = "content://a.pdf", name = "a.pdf", uploadProgress = 1f, fileId = "file-1")
+        return duringRunTest(
+            preference = DuringRunAction.STEER,
+            arrange = { every { fileHandler.attachedFiles } returns MutableStateFlow(listOf(file)) },
+        ) { vm ->
+            vm.onInputChanged(TEXT)
+            vm.sendDuringRun()
+            runCurrent()
+
+            coVerify(exactly = 0) { chatRepository.steerChat(any()) }
+            val queued = vm.uiState.value.messageQueue.single()
+            assertThat(queued.text).isEqualTo(TEXT)
+            assertThat(queued.attachments.map { it.fileId }).containsExactly("file-1")
+        }
+    }
+
+    @Test
+    fun `text typed while a queued message waits on an upload is what is queued`() {
+        val tray = MutableStateFlow(listOf(UPLOADING))
+        return duringRunTest(
+            preference = DuringRunAction.QUEUE,
+            arrange = { routeWaitThroughTray(tray) },
+        ) { vm ->
+            vm.onInputChanged(TEXT)
+            vm.queueMessage()
+            runCurrent()
+            assertThat(vm.uiState.value.messageQueue).isEmpty()
+
+            vm.onInputChanged("$TEXT edited")
+            tray.value = listOf(UPLOADING.copy(uploadProgress = 1f, fileId = "file-1"))
+            advanceTimeBy(250)
+            runCurrent()
+
+            val queued = vm.uiState.value.messageQueue.single()
+            assertThat(queued.text).isEqualTo("$TEXT edited")
+            assertThat(queued.attachments.map { it.fileId }).containsExactly("file-1")
+            assertThat(vm.uiState.value.inputText).isEmpty()
+        }
+    }
+
+    @Test
+    fun `text typed while a queued edit waits on an upload is what the item keeps`() {
+        val tray = MutableStateFlow<List<AttachedFile>>(emptyList())
+        return duringRunTest(
+            preference = DuringRunAction.QUEUE,
+            arrange = { routeWaitThroughTray(tray) },
+        ) { vm ->
+            vm.onInputChanged(TEXT)
+            vm.queueMessage()
+            runCurrent()
+            val queued = vm.uiState.value.messageQueue.single()
+
+            vm.editQueued(queued.localId)
+            runCurrent()
+            tray.value = listOf(UPLOADING)
+            vm.onInputChanged("edited")
+            vm.commitQueuedEdit()
+            runCurrent()
+            assertThat(vm.uiState.value.isEditingQueued).isTrue()
+
+            vm.onInputChanged("edited again")
+            tray.value = listOf(UPLOADING.copy(uploadProgress = 1f, fileId = "file-1"))
+            advanceTimeBy(250)
+            runCurrent()
+
+            assertThat(vm.uiState.value.messageQueue.single().text).isEqualTo("edited again")
+            assertThat(vm.uiState.value.isEditingQueued).isFalse()
+        }
+    }
+
+    /** Parks a gated send on the real upload wait over [tray], as both platform handlers do. */
+    private fun routeWaitThroughTray(tray: MutableStateFlow<List<AttachedFile>>) {
+        every { fileHandler.attachedFiles } returns tray
+        every { fileHandler.hasPendingUploads() } answers { tray.value.any { it.isUploading } }
+        every { fileHandler.pendingUploadSendJob } returns null
+        coEvery { fileHandler.waitForUploadsAndSend(any(), any()) } coAnswers {
+            tray.awaitUploadsThenSend(firstArg(), setError = {}, doSend = secondArg())
+        }
+    }
 
     /**
      * The composer, not the card, is the input the user reaches for — and the resume route picks
@@ -578,6 +667,97 @@ class ChatViewModelDuringRunSendTest {
             assertThat(vm.uiState.value.justSettledMessageId).isEqualTo(SETTLED_ID)
         }
 
+    @Test
+    fun `a queued turn whose start fails goes back to the queue, held, and the composer keeps its text`() {
+        val file = AttachedFile(uri = "content://a.pdf", name = "a.pdf", uploadProgress = 1f, fileId = "file-1")
+        val attached = MutableStateFlow(listOf(file))
+        return duringRunTest(
+            preference = DuringRunAction.QUEUE,
+            arrange = {
+                every { fileHandler.attachedFiles } returns attached
+                every {
+                    chatRepository.startChat(
+                        any(), any(), any(), any(), any(), any(), any(), any(), any(), any(),
+                        any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(),
+                        any(),
+                    )
+                } returns flow {
+                    throw ApiException(
+                        statusCode = 403,
+                        message = "Insufficient permissions to access this agent",
+                        serverAuthored = true,
+                    )
+                }
+            },
+        ) { vm ->
+            vm.onInputChanged("the next turn")
+            vm.queueMessage()
+            runCurrent()
+            val queued = vm.uiState.value.messageQueue.single()
+            assertThat(queued.attachments.map { it.fileId }).containsExactly("file-1")
+            attached.value = emptyList()
+            vm.onInputChanged("still typing")
+
+            resumedStream.emit(cleanFinal())
+            runCurrent()
+
+            coVerify(exactly = 1) {
+                chatRepository.startChat(
+                    any(), any(), any(), any(), any(), any(), any(), any(), any(), any(),
+                    any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(),
+                    any(),
+                )
+            }
+            val state = vm.uiState.value
+            assertThat(state.messageQueue).containsExactly(queued)
+            assertThat(state.messageQueue.single().attachments).isEqualTo(queued.attachments)
+            assertThat(state.messageQueue.single().attachments.map { it.fileId }).containsExactly("file-1")
+            assertThat(state.isQueuePaused).isTrue()
+            assertThat(state.inputText).isEqualTo("still typing")
+            assertThat(state.isStreaming).isFalse()
+            assertThat(state.messages.map { it.text }).doesNotContain("the next turn")
+        }
+    }
+
+    @Test
+    fun `a queued turn stopped before it was created goes back to the queue, held`() {
+        val next = MutableSharedFlow<StreamEvent>(extraBufferCapacity = 8)
+        return duringRunTest(
+            preference = DuringRunAction.QUEUE,
+            arrange = {
+                every {
+                    chatRepository.startChat(
+                        any(), any(), any(), any(), any(), any(), any(), any(), any(), any(),
+                        any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(),
+                        any(),
+                    )
+                } returns next
+                coEvery { chatRepository.abortChat(any(), any(), any()) } returns
+                    Result.Success(ChatAbortResponse())
+            },
+        ) { vm ->
+            vm.onInputChanged("the next turn")
+            vm.queueMessage()
+            runCurrent()
+            val queued = vm.uiState.value.messageQueue.single()
+            vm.onInputChanged("still typing")
+            resumedStream.emit(cleanFinal())
+            runCurrent()
+            assertThat(vm.uiState.value.messageQueue).isEmpty()
+
+            vm.stopGeneration()
+            runCurrent()
+            next.emit(AbortFrameFixtures.earlyAbortFrame(userText = "the next turn"))
+            runCurrent()
+
+            val state = vm.uiState.value
+            assertThat(state.messageQueue).containsExactly(queued)
+            assertThat(state.isQueuePaused).isTrue()
+            assertThat(state.inputText).isEqualTo("still typing")
+            assertThat(state.messages.map { it.text }).doesNotContain("the next turn")
+        }
+    }
+
     /**
      * A steer the reply finished before taking (no tool step to inject at) comes back on the
      * Final and is sent as a follow-up, and the user is told. Run on the real queue: the drain starts
@@ -603,6 +783,53 @@ class ChatViewModelDuringRunSendTest {
             assertThat(vm.uiState.value.isStreaming).isTrue()
             assertThat(notices).containsExactly(1)
         }
+
+    /**
+     * The server parks a handed-back steer even though the Final delivered it, and a ViewModel
+     * opened later claims that copy and holds it as a second queued row. The read that claims it
+     * here must go out before the follow-up starts: the server keeps the copy while a run is active.
+     */
+    @Test
+    fun `a steer handed back on a clean finish claims the parked copy before the follow-up starts`() {
+        val calls = mutableListOf<String>()
+        duringRunTest(
+            preference = DuringRunAction.STEER,
+            arrange = {
+                coEvery { chatRepository.checkStreamStatus(eq(CONVERSATION_ID), any()) } coAnswers {
+                    calls += "status"
+                    if (calls.count { it == "status" } == 1) {
+                        ChatStatusResponse(active = true)
+                    } else {
+                        arg<(List<PendingSteer>) -> Unit>(1)(
+                            listOf(PendingSteer(steerId = "steer-1", text = TEXT, createdAt = 1L)),
+                        )
+                        ChatStatusResponse(active = false)
+                    }
+                }
+                every {
+                    chatRepository.startChat(
+                        any(), any(), any(), any(), any(), any(), any(), any(), any(), any(),
+                        any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(),
+                        any(),
+                    )
+                } answers {
+                    calls += "start"
+                    MutableSharedFlow()
+                }
+            },
+        ) { vm ->
+            vm.onInputChanged(TEXT)
+            vm.sendDuringRun()
+            runCurrent()
+
+            resumedStream.emit(cleanFinal(listOf(PendingSteer(steerId = "steer-1", text = TEXT, createdAt = 1L))))
+            runCurrent()
+
+            assertThat(calls).containsExactly("status", "status", "start").inOrder()
+            assertThat(vm.uiState.value.messageQueue).isEmpty()
+            assertThat(vm.uiState.value.isQueuePaused).isFalse()
+        }
+    }
 
     /**
      * The same hand-back into a queue already HELD (here by a refused steer) is not sent after the
@@ -954,5 +1181,6 @@ class ChatViewModelDuringRunSendTest {
         const val MODEL = "claude-haiku-4-5"
         const val TEXT = "Answer only in French."
         const val SETTLED_ID = "assistant-1"
+        val UPLOADING = AttachedFile(uri = "content://a.pdf", name = "a.pdf", uploadProgress = 0.4f)
     }
 }

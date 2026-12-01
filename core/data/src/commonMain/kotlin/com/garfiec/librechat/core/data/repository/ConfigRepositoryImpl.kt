@@ -21,8 +21,10 @@ import com.garfiec.librechat.core.logging.Diag
 import com.garfiec.librechat.core.logging.LogOrigin
 import com.garfiec.librechat.core.model.EndpointConfig
 import com.garfiec.librechat.core.model.config.StartupConfig
+import com.garfiec.librechat.core.model.endpoint.isAssistantsEndpoint
 import com.garfiec.librechat.core.model.response.Category
 import com.garfiec.librechat.core.network.api.ConfigApi
+import com.garfiec.librechat.core.network.client.ClientLimitsHolder
 import com.garfiec.librechat.core.network.client.PendingRequestIdentity
 import com.garfiec.librechat.core.network.client.ServerRedirectException
 import io.ktor.client.plugins.HttpRequestTimeoutException
@@ -46,6 +48,7 @@ class ConfigRepositoryImpl(
     private val configCache: ConfigCacheDataStore,
     private val dispatcher: CoroutineDispatcher,
     private val serverDataStore: ServerDataStore,
+    private val clientLimits: ClientLimitsHolder = ClientLimitsHolder(),
 ) : ConfigRepository {
 
     override val serverUrl: Flow<String> = serverDataStore.currentUrlFlow
@@ -68,6 +71,7 @@ class ConfigRepositoryImpl(
     private fun setStartupConfig(config: StartupConfig?, serverId: String?) {
         _startupConfigForServer.value = if (config != null && serverId != null) ServerStartupConfig(serverId, config) else null
         _startupConfig.value = config
+        clientLimits.publish(config?.clientLimits)
     }
 
     private suspend fun activeServerId(): String? =
@@ -158,9 +162,12 @@ class ConfigRepositoryImpl(
             val tryNext = index < candidates.lastIndex && failure.tryAnotherPath
             probeFailed(failure, candidateLabel(index), fellBack = tryNext)
             val typed = typedFailure ?: failure.also { typedFailure = it }
-            if (!tryNext) return ServerResolution.Failed(pickError(typed, failure))
+            if (!tryNext) return pickFailure(typed, failure).let { ServerResolution.Failed(it.error, it.failure) }
         }
-        return ServerResolution.Failed(Result.Error(message = "Please enter a server URL"))
+        return ServerResolution.Failed(
+            Result.Error(message = "Please enter a server URL"),
+            ServerProbeFailure.Unreachable,
+        )
     }
 
     /**
@@ -184,7 +191,11 @@ class ConfigRepositoryImpl(
     }
 
     private fun tooManyRedirects(): ProbeFailure =
-        ProbeFailure("redirect_loop", Result.Error(message = "This address redirects too many times."))
+        ProbeFailure(
+            "redirect_loop",
+            ServerProbeFailure.RedirectLoop,
+            Result.Error(message = "This address redirects too many times."),
+        )
 
     /**
      * The server's address from where its `/api/config` was redirected to: the Location minus that
@@ -206,8 +217,8 @@ class ConfigRepositoryImpl(
      * that the typed one hid: a gateway or a certificate at the origin is the real problem when the
      * path merely 404'd.
      */
-    private fun pickError(typed: ProbeFailure, last: ProbeFailure): Result.Error =
-        if (last !== typed && last.error.kind in ACTIONABLE_KINDS) last.error else typed.error
+    private fun pickFailure(typed: ProbeFailure, last: ProbeFailure): ProbeFailure =
+        if (last !== typed && last.error.kind in ACTIONABLE_KINDS) last else typed
 
     private fun candidateLabel(index: Int): String = if (index == 0) "typed" else "origin"
 
@@ -222,6 +233,7 @@ class ConfigRepositoryImpl(
      */
     private class ProbeFailure(
         val reason: String,
+        val failure: ServerProbeFailure,
         val error: Result.Error,
         val tryAnotherPath: Boolean = false,
     ) : ProbeOutcome
@@ -238,14 +250,18 @@ class ConfigRepositoryImpl(
         } catch (e: SerializationException) {
             notLibreChat(e)
         } catch (e: ApiException) {
-            val message = when (e.statusCode) {
-                404 -> NOT_LIBRECHAT_MESSAGE
-                in 500..599 -> "Server error. Please try again later."
-                else -> e.message ?: "Could not connect to server"
+            val (failure, message) = when (e.statusCode) {
+                404 -> ServerProbeFailure.NotLibreChat to NOT_LIBRECHAT_MESSAGE
+                in 500..599 -> ServerProbeFailure.ServerError to "Server error. Please try again later."
+                else -> ServerProbeFailure.HttpStatus to (e.message ?: "Could not connect to server")
             }
-            ProbeFailure("http_status", Result.Error(e, message), tryAnotherPath = e.statusCode in 400..499)
+            ProbeFailure("http_status", failure, Result.Error(e, message), tryAnotherPath = e.statusCode in 400..499)
         } catch (e: HttpRequestTimeoutException) {
-            ProbeFailure("timeout", Result.Error(e, "Connection timed out. Check the URL and try again."))
+            ProbeFailure(
+                "timeout",
+                ServerProbeFailure.Timeout,
+                Result.Error(e, "Connection timed out. Check the URL and try again."),
+            )
         } catch (e: AccessGatewayException) {
             // Must stay above the blanket catch, which would call a reachable-and-answering gateway a
             // connection problem. Worded here rather than via FailureKind.message(): the caller is
@@ -253,6 +269,7 @@ class ConfigRepositoryImpl(
             // the sign-in the gateway is blocking.
             ProbeFailure(
                 "access_gateway",
+                ServerProbeFailure.AccessGateway,
                 Result.Error(
                     exception = e,
                     message = "Your server's access gateway rejected this request. " +
@@ -266,6 +283,7 @@ class ConfigRepositoryImpl(
             when (e.failureKind()) {
                 FailureKind.Tls -> ProbeFailure(
                     "tls",
+                    ServerProbeFailure.Tls,
                     Result.Error(
                         exception = e,
                         message = "This server's security certificate was rejected: it isn't trusted by this " +
@@ -276,6 +294,7 @@ class ConfigRepositoryImpl(
                 )
                 FailureKind.CleartextBlocked -> ProbeFailure(
                     "cleartext",
+                    ServerProbeFailure.Cleartext,
                     Result.Error(e, FailureKind.CleartextBlocked.message(), FailureKind.CleartextBlocked),
                 )
                 // A body that isn't JSON at all — a web page answering 200 at this path (Ktor finds no
@@ -283,6 +302,7 @@ class ConfigRepositoryImpl(
                 FailureKind.MalformedResponse -> notLibreChat(e)
                 else -> ProbeFailure(
                     "unreachable",
+                    ServerProbeFailure.Unreachable,
                     Result.Error(e, "Could not reach the server. Check the URL and your connection."),
                 )
             }
@@ -290,7 +310,12 @@ class ConfigRepositoryImpl(
     }
 
     private fun notLibreChat(cause: Throwable?): ProbeFailure =
-        ProbeFailure("not_librechat", Result.Error(cause, NOT_LIBRECHAT_MESSAGE), tryAnotherPath = true)
+        ProbeFailure(
+            "not_librechat",
+            ServerProbeFailure.NotLibreChat,
+            Result.Error(cause, NOT_LIBRECHAT_MESSAGE),
+            tryAnotherPath = true,
+        )
 
     /**
      * Records why a candidate failed: this path maps its own failures instead of going through
@@ -421,10 +446,12 @@ class ConfigRepositoryImpl(
 
     /**
      * Agents come from `/api/agents`: an `agents` key or a repeated model here duplicates a model
-     * selector LazyColumn key, which crashes (#541).
+     * selector LazyColumn key, which crashes (#541). Assistants endpoints are dropped too: they are
+     * reached through assistants, not raw models, and no client route sends to them.
      */
     private fun Map<String, List<String>>.normalizedModels(): Map<String, List<String>> =
-        filterKeys { it != EndpointConstants.AGENTS }.mapValues { (_, models) -> models.distinct() }
+        filterKeys { it != EndpointConstants.AGENTS && !isAssistantsEndpoint(it) }
+            .mapValues { (_, models) -> models.distinct() }
 
     /**
      * Checks the backend version against the supported version. See [detectVersion] for how the

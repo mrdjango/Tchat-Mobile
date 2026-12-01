@@ -4,11 +4,11 @@ import com.garfiec.librechat.core.common.EndpointConstants
 import com.garfiec.librechat.core.common.identity.ActiveAccountProvider
 import com.garfiec.librechat.core.common.network.ConnectivityObserver
 import com.garfiec.librechat.core.common.result.Result
-import com.garfiec.librechat.core.data.endpoint.EndpointDispatch
 import com.garfiec.librechat.core.data.repository.ChatRepository
 import com.garfiec.librechat.core.model.Agent
 import com.garfiec.librechat.core.model.Message
 import com.garfiec.librechat.core.model.StreamEvent
+import com.garfiec.librechat.core.model.endpoint.EndpointDispatch
 import com.garfiec.librechat.core.model.error.UserKeyError
 import com.garfiec.librechat.core.model.response.ChatAbortResponse
 import com.garfiec.librechat.feature.chat.util.AbortFrameFixtures
@@ -309,7 +309,7 @@ class StreamingManagerEndStreamTest {
             events.send(StreamEvent.Error(message = "Request failed (HTTP 302)"))
             runCurrent()
 
-            verify(exactly = 1) { host.unsendTurn("u1") }
+            verify(exactly = 1) { host.unsendTurn("u1", any()) }
             // The failure is still reported — un-sending is not the same as swallowing it.
             assertThat(flow.value.error).isEqualTo("Request failed (HTTP 302)")
 
@@ -335,7 +335,7 @@ class StreamingManagerEndStreamTest {
         events.send(StreamEvent.Error(message = "boom"))
         runCurrent()
 
-        verify(exactly = 0) { host.unsendTurn(any()) }
+        verify(exactly = 0) { host.unsendTurn(any(), any()) }
 
         events.close()
         delegate.reset()
@@ -463,7 +463,7 @@ class StreamingManagerEndStreamTest {
         events.send(StreamEvent.Error(message = "boom"))
         runCurrent()
 
-        verify(exactly = 0) { host.unsendTurn(any()) }
+        verify(exactly = 0) { host.unsendTurn(any(), any()) }
 
         events.close()
         delegate.reset()

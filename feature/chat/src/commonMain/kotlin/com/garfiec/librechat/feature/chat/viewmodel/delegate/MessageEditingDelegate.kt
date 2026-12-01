@@ -14,6 +14,7 @@ import com.garfiec.librechat.core.model.request.AddedConversation
 import com.garfiec.librechat.core.model.request.EditedContent
 import com.garfiec.librechat.feature.chat.util.MessageEditShape
 import com.garfiec.librechat.feature.chat.util.buildActiveMessagePath
+import com.garfiec.librechat.feature.chat.util.canRegenerate
 import com.garfiec.librechat.feature.chat.util.changedPartIndices
 import com.garfiec.librechat.feature.chat.util.editShapeOf
 import com.garfiec.librechat.feature.chat.util.findRerunParent
@@ -78,6 +79,11 @@ class MessageEditingDelegate(
      * and NONE sends no fields.
      */
     private val codeWorkspace: () -> CodeWorkspaceSubmission? = { CodeWorkspaceSubmission.NONE },
+    /**
+     * `ConversationLoadDelegate.reloadIfTemporary`: a saved write reaches a saved chat's screen
+     * through its Room row, a temporary chat's only through a reload.
+     */
+    private val reloadTemporaryChat: (String) -> Unit = {},
 ) {
 
     /**
@@ -110,9 +116,9 @@ class MessageEditingDelegate(
     @OptIn(ExperimentalUuidApi::class)
     private fun editUserMessage(originalMessage: Message, newText: String, withoutFiles: Boolean = false) {
         val files = if (withoutFiles) null else originalMessage.files
-        // A retry is a fresh send of the same turn, so it replays the quoted excerpts too; an edit
-        // has never carried them.
-        val quotes = if (withoutFiles) originalMessage.quotes else null
+        // The server takes a resubmitted user turn's quotes only from the request body, so an
+        // edit or retry replays the quoted excerpts (web's `overrideQuotes: message.quotes`).
+        val quotes = originalMessage.quotes
         val parentMessageId = originalMessage.parentMessageId
 
         // Optimistically insert the edited text as a new sibling of the original user
@@ -194,11 +200,8 @@ class MessageEditingDelegate(
         if (handle.state.isStreaming || handle.state.codeWorkspace.holdsSend) return
 
         val aiMessage = handle.state.messages.find { it.messageId == messageId } ?: return
-        if (aiMessage.isCreatedByUser) return
-
-        val parentUserMessage = handle.state.messages.find {
-            it.messageId == aiMessage.parentMessageId
-        } ?: return
+        val parentUserMessage = handle.state.messages.find { it.messageId == aiMessage.parentMessageId } ?: return
+        if (!canRegenerate(aiMessage, parentUserMessage)) return
 
         runWhenSendReady({}) { regenerateMessageNow(parentUserMessage) }
     }
@@ -267,11 +270,14 @@ class MessageEditingDelegate(
     }
 
     private fun continueGenerationNow(lastAiMessage: Message, parentUserMessage: Message) {
+        treeDelegate.anchorStreamTo(parentUserMessage.messageId)
         launchSend(
             text = parentUserMessage.text,
             parentMessageId = parentUserMessage.parentMessageId,
             overrideParentMessageId = parentUserMessage.messageId,
-            responseMessageId = lastAiMessage.messageId,
+            // Never the reply's own id: the server saves the new answer under it and overwrites the
+            // stopped reply. A trailing `_` makes it mint a fresh id, keeping the stopped one as a version.
+            responseMessageId = lastAiMessage.messageId.trimEnd('_') + "_",
             files = parentUserMessage.files,
             reasoningOverride = parentUserMessage.reasoningOverride,
             isEdited = true,
@@ -290,10 +296,10 @@ class MessageEditingDelegate(
      * [MessageTreeDelegate.anchorStreamTo]) and then supplies only the args that differ.
      *
      * Resubmits carry the original user turn's [files] so attachments survive an edit /
-     * regenerate / continue (the server otherwise loses them). Regenerate-shaped replays of
-     * the parent user turn also carry its persisted [quotes] (web's `overrideQuotes`): the
-     * server rebuilds the user message from `req.body.quotes` on a regenerate, so omitting
-     * them silently drops the quoted context while the chips stay visible. Continue sends
+     * regenerate / continue (the server otherwise loses them). Edits and regenerate-shaped
+     * replays of the user turn also carry its persisted [quotes] (web's `overrideQuotes`): the
+     * server rebuilds the user message from `req.body.quotes` on a resubmit, so omitting
+     * them silently drops the quoted context from the new turn and its prompt. Continue sends
      * none, matching web. Regenerate and both edits likewise replay the user turn's persisted
      * [manualSkills] (web's `overrideManualSkills`), so the new reply is primed with the skills
      * its pills show; continue and compaction send none. Edit, regenerate and continue replay the
@@ -593,6 +599,7 @@ class MessageEditingDelegate(
             } finally {
                 savesInFlight -= messageId
             }
+            if (result !is Result.Error) reloadTemporaryChat(conversationId)
             handle.update {
                 // The editor may have moved on — Edit tapped on another row while this was in
                 // flight. Closing it then would discard THAT message's draft, and splicing
@@ -658,6 +665,7 @@ class MessageEditingDelegate(
             } finally {
                 savesInFlight -= messageId
             }
+            if (saved.isNotEmpty()) reloadTemporaryChat(conversationId)
             handle.update {
                 // See saveEditOnly: the editor may belong to another message by now.
                 if (editing.editingMessageId != messageId) {

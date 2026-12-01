@@ -2,6 +2,7 @@ package com.garfiec.librechat.feature.settings.viewmodel
 
 import com.garfiec.librechat.core.common.result.ApiException
 import com.garfiec.librechat.core.common.result.Result
+import com.garfiec.librechat.core.model.error.ServerErrorCode
 
 /**
  * Checks whether a [Result.Error] was caused by a specific HTTP status code.
@@ -22,4 +23,19 @@ internal fun Result.Error.isTwoFactorCodeRequired(): Boolean {
     if (!isHttpStatus(400)) return false
     val message = message ?: exception?.message ?: return false
     return message.contains("backup code", ignoreCase = true) && message.contains("required", ignoreCase = true)
+}
+
+/** The change was made, but the server could not sign out every earlier session and handed back none. */
+internal fun Result.Error.isCredentialRetirementIncomplete(): Boolean =
+    ServerErrorCode.from((exception as? ApiException)?.body) == ServerErrorCode.CREDENTIAL_RETIREMENT_INCOMPLETE
+
+/** A failure of a request that sent a 2FA code: [Rejected][TwoFactorCodeError.Rejected] when the server answered [rejectedStatus]. */
+internal fun Result.Error.toTwoFactorCodeError(
+    rejectedStatus: Int,
+    byBackupCode: Boolean,
+    fallback: String,
+): TwoFactorCodeError = if (isHttpStatus(rejectedStatus)) {
+    TwoFactorCodeError.Rejected(byBackupCode)
+} else {
+    TwoFactorCodeError.Failed(message ?: fallback)
 }

@@ -4,6 +4,7 @@
 plugins {
     id("librechat.kmp.library")
     id("librechat.kmp.koin")
+    id("librechat.kmp.web") // TCHAT: `:feature:*:ui` modules read TchatBrand and build for the browser
 }
 
 android {

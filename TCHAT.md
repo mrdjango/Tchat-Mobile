@@ -159,11 +159,15 @@ Model page. It ports Tchat web's picker (`Tchat/client/src/components/Chat/Menus
 The design is `design/system/Model selection.md`; the requirements and the review decisions are
 in `design/model-selection-requirements.md`.
 
-- **Fork-only code** lives in `feature/chat/.../tchat/`: `ModelOwners.kt` (the owner table, label
-  rules, catalog view and repair matching, all ported from web and kept in step with it),
-  `TchatPickerModel.kt` (grouping, dedupe, pinned, search), `TchatModelDelegate.kt` (loads the
-  catalog, `imageList` and tool availability; owns Image Gen and the image-model repair),
-  `TchatModelPicker.kt` / `TchatModelTrigger.kt` (UI). Strings are in `values/tchat_strings.xml`.
+- **Fork-only code** lives in the `tchat` package, split like upstream's modules. In
+  `feature/chat/ui/.../tchat/` (stateless): `ModelOwners.kt` (the owner table, label rules, catalog
+  view and repair matching, all ported from web and kept in step with it), `TchatPickerModel.kt`
+  (grouping, dedupe, pinned, search), `TchatModelState.kt`, `TchatModelPicker.kt` /
+  `TchatModelTriggerContent.kt` / `ComposerToolTray.kt` (UI). In `feature/chat/.../tchat/`:
+  `TchatModelDelegate.kt` (loads the catalog, `imageList` and tool availability; owns Image Gen and
+  the image-model repair) and the ViewModel glue. The UI reaches the ViewModel through the
+  `ChatActions` methods marked TCHAT. Strings are in `feature/chat/ui`'s `values/tchat_strings.xml`.
+  `:feature:*:ui` modules may depend on `:core:brand` (`KmpFeatureUiConventionPlugin`).
 - **Server inputs**, all Tchat additions that stock LibreChat doesn't serve:
   `GET /api/tchat/models/catalog` (`TchatCatalogApi`, `TchatModelCatalogRepository`),
   `modelSpecs.imageList` (`ImageSpec`), and `ephemeralAgent.image_gen` (`EphemeralAgent.imageGen`).
