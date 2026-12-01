@@ -37,8 +37,11 @@ import com.garfiec.librechat.core.model.preferences.ChatHeaderAlignment
 import com.garfiec.librechat.core.model.preferences.ChatHeaderContent
 import com.garfiec.librechat.core.ui.components.AvatarImage
 import com.garfiec.librechat.core.ui.components.EndpointAvatar
+import com.garfiec.librechat.core.ui.components.USER_BUBBLE_MAX_FRACTION
 import com.garfiec.librechat.core.ui.components.adaptiveSection
+import com.garfiec.librechat.core.ui.components.maxWidthFraction
 import com.garfiec.librechat.core.ui.theme.themeShapes
+import com.garfiec.librechat.core.ui.theme.userBubbleColors
 import com.garfiec.librechat.feature.settings.resources.*
 import com.garfiec.librechat.feature.settings.resources.Res
 import com.garfiec.librechat.feature.settings.viewmodel.ChatLayoutSettingsUiState
@@ -266,7 +269,11 @@ private fun ThreadSample(
         Column(
             modifier = Modifier
                 .padding(start = if (showAvatars) 36.dp else 0.dp)
-                .then(if (bubble != null) Modifier.background(bubble, themeShapes().bubble).padding(12.dp) else Modifier),
+                .then(if (bubble != null) {
+                    Modifier.background(bubble, if (message.isUser) themeShapes().userBubble else themeShapes().bubble).padding(12.dp)
+                } else {
+                    Modifier
+                }),
         ) {
             Text(text = message.text, style = bodyStyle, color = MaterialTheme.colorScheme.onSurface)
         }
@@ -282,7 +289,8 @@ private fun TwoSidedSample(
     showAvatars: Boolean,
 ) {
     val isUser = message.isUser
-    val bubble = if (showBubbles) bubbleColor(isUser) else null
+    // TCHAT: as in `MessageBubble`, assistant replies have no bubble in the two-sided layout.
+    val bubble = if (showBubbles && isUser) bubbleColor(isUser = true) else null
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
         horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start,
@@ -290,14 +298,16 @@ private fun TwoSidedSample(
     ) {
         if (!isUser && showAvatars) {
             SampleAvatar(isUser = false)
-            Spacer(modifier = Modifier.width(6.dp))
+            Spacer(modifier = Modifier.width(8.dp))
         }
         Column(
             modifier = Modifier
-                .weight(1f)
+                // TCHAT: as in `MessageBubble`, the user's bubble hugs its text, at most 80% of the row.
+                .weight(1f, fill = !isUser)
+                .then(if (isUser) Modifier.maxWidthFraction(USER_BUBBLE_MAX_FRACTION) else Modifier)
                 .then(
                     if (bubble != null) {
-                        Modifier.background(bubble, themeShapes().bubble).padding(12.dp)
+                        Modifier.background(bubble, themeShapes().userBubble).padding(12.dp)
                     } else {
                         Modifier.padding(horizontal = 4.dp, vertical = 8.dp)
                     },
@@ -310,7 +320,7 @@ private fun TwoSidedSample(
             Text(text = message.text, style = bodyStyle, color = MaterialTheme.colorScheme.onSurface)
         }
         if (isUser && showAvatars) {
-            Spacer(modifier = Modifier.width(6.dp))
+            Spacer(modifier = Modifier.width(8.dp))
             SampleAvatar(isUser = true)
         }
     }
@@ -345,12 +355,12 @@ private fun SampleName(name: String, style: TextStyle, color: Color) {
 
 @Composable
 private fun bubbleColor(isUser: Boolean): Color =
-    if (isUser) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant
+    if (isUser) userBubbleColors().container else MaterialTheme.colorScheme.surfaceVariant
 
 @Composable
 private fun nameColor(isUser: Boolean, showBubbles: Boolean): Color = when {
     !showBubbles -> MaterialTheme.colorScheme.onSurface
-    isUser -> MaterialTheme.colorScheme.onSecondaryContainer
+    isUser -> userBubbleColors().content
     else -> MaterialTheme.colorScheme.onSurfaceVariant
 }
 

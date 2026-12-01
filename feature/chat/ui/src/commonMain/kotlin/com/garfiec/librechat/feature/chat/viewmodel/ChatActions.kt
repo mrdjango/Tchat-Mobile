@@ -331,12 +331,13 @@ interface ChatActions {
 
     fun startComparison(endpoint: String, model: String, spec: String? = null, primary: ComparisonPick? = null)
 
-    // TCHAT: the Tchat picker's Image Gen row, its options, and the composer tray's chip.
-    fun onImageRowPicked(name: String)
+    // TCHAT: the Tchat picker's Image Gen row, its options, and the composer tray's chip. No-ops by
+    // default so upstream's other implementations (the web demo) need no Tchat code.
+    fun onImageRowPicked(name: String) = Unit
 
-    fun setImageChoice(field: ImageChoiceField, value: String?)
+    fun setImageChoice(field: ImageChoiceField, value: String?) = Unit
 
-    fun turnOffImageGen()
+    fun turnOffImageGen() = Unit
 
-    fun openModelSheetOnImageGen()
+    fun openModelSheetOnImageGen() = Unit
 }
