@@ -48,7 +48,6 @@ import com.garfiec.librechat.feature.chat.model.PickerSkill
 import com.garfiec.librechat.feature.chat.model.PresetDisplayData
 import com.garfiec.librechat.feature.chat.model.PromptMentionDisplayData
 import com.garfiec.librechat.feature.chat.tchat.IMAGE_GEN_TOOL_KEY
-import com.garfiec.librechat.feature.chat.tchat.TchatModelState
 import com.garfiec.librechat.feature.chat.util.AskAnswerDraft
 import com.garfiec.librechat.feature.chat.util.BuiltInSearchProvider
 import com.garfiec.librechat.feature.chat.util.CatalogSkill
@@ -119,7 +118,10 @@ data class ChatUiState(
      */
     val settingChips: SettingChips = SettingChips.EMPTY,
     val conversation: ConversationMetaState = ConversationMetaState(),
+    /** The notice on screen; [queuedNotices] wait behind it. Write it, never the tail: see `reconcileNotices`. */
     val error: String? = null,
+    /** Notices waiting behind [error], oldest first. Empty whenever [error] is null. */
+    val queuedNotices: List<String> = emptyList(),
     // Model comparison state
     val comparisonState: ComparisonState = ComparisonState(),
     /** The composer's attached-machine workspace row; written only by `CodeWorkspaceDelegate`. */
@@ -236,7 +238,6 @@ data class ChatUiState(
     val lockedMcpServers: Set<String> get() = selection.lockedMcpServers
     val extendedEffortSupported: Boolean get() = selection.extendedEffortSupported
     val thinkingDisplayUpdatesSupported: Boolean get() = selection.thinkingDisplayUpdatesSupported
-    val tchat: TchatModelState get() = selection.tchat // TCHAT
     val thinkingLevelXhighSupported: Boolean get() = gates.thinkingLevelXhighSupported
     val inputText: String get() = composer.inputText
     val sendBlockReason: SendBlockReason? get() = composer.sendBlockReason
@@ -616,8 +617,7 @@ data class ChatUiState(
         get() {
             var tools = selection.effectiveTools - ToolConstants.SKILLS
             if (!webSearchAvailable) tools = tools - ToolConstants.WEB_SEARCH
-            // TCHAT: Image Gen is its own selection, synthesized in the same way.
-            tools = if (tchat.activeImage != null) tools + IMAGE_GEN_TOOL_KEY else tools - IMAGE_GEN_TOOL_KEY
+            tools = if (selection.tchat.activeImage != null) tools + IMAGE_GEN_TOOL_KEY else tools - IMAGE_GEN_TOOL_KEY // TCHAT
             return if (skillsToggle && isSkillsToolAvailable) tools + ToolConstants.SKILLS else tools
         }
 
@@ -726,7 +726,7 @@ data class ChatUiState(
         ToolConstants.FILE_SEARCH -> fileSearchEnabled
         ToolConstants.CODE_INTERPRETER -> isCodeInterpreterAvailable && runCodeEnabled
         ToolConstants.MEMORY -> isMemoryToolAvailable
-        IMAGE_GEN_TOOL_KEY -> tchat.imageGenAvailable // TCHAT
+        IMAGE_GEN_TOOL_KEY -> selection.tchat.imageGenAvailable // TCHAT
         ToolConstants.SKILLS -> isSkillsToolAvailable
         ToolConstants.ARTIFACTS -> agentCapabilityAllows(ToolConstants.ARTIFACTS)
         else -> false
@@ -786,8 +786,7 @@ data class ChatUiState(
             val shown = toolbarShown
             return SettingChipInputs(
                 toolbarShown = shown,
-                // TCHAT: Image Gen has its own chips in the composer tray.
-                toolsOn = if (shown) effectiveEnabledTools - IMAGE_GEN_TOOL_KEY else emptySet(),
+                toolsOn = if (shown) effectiveEnabledTools - IMAGE_GEN_TOOL_KEY else emptySet(), // TCHAT: Image Gen has its own chips
                 openTools = if (shown) openTools else emptySet(),
                 pinned = pinnedTools,
                 lockedTools = lockedTools,

@@ -32,6 +32,7 @@ import com.garfiec.librechat.feature.chat.resources.tchat_trigger_cd
 import com.garfiec.librechat.feature.chat.resources.tchat_trigger_cd_image
 import com.garfiec.librechat.feature.chat.viewmodel.ChatActions
 import com.garfiec.librechat.feature.chat.viewmodel.ChatUiState
+import com.garfiec.librechat.feature.chat.viewmodel.tchat
 import org.jetbrains.compose.resources.stringResource
 
 /* The Tchat model trigger (design/system/components/ModelTrigger) and its Image Gen indicator. */
