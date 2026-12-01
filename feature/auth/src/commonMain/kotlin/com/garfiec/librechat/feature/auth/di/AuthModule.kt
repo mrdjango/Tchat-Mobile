@@ -31,6 +31,7 @@ val authModule = module {
             savedStateHandle = get(),
             addAccount = params.getOrNull() ?: false,
             pinning = get(), // TCHAT
+            gateAccess = get(),
         )
     }
     viewModelOf(::LoginViewModel)
@@ -69,6 +70,7 @@ val authModule = module {
     viewModel { params ->
         TwoFactorSetupViewModel(
             authRepository = get(),
+            configRepository = get(),
             tempToken = params.get(),
         )
     }

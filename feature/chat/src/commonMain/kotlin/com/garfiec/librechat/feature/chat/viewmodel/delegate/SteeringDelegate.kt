@@ -3,10 +3,14 @@ package com.garfiec.librechat.feature.chat.viewmodel.delegate
 import co.touchlab.kermit.Logger
 import com.garfiec.librechat.core.common.result.ApiException
 import com.garfiec.librechat.core.common.result.Result
+import com.garfiec.librechat.core.common.result.suspendRunCatching
 import com.garfiec.librechat.core.data.repository.ChatRepository
 import com.garfiec.librechat.core.model.PendingSteer
 import com.garfiec.librechat.core.model.config.DEFAULT_STEER_ARM_CONFIRMATION_TIMEOUT_MS
 import com.garfiec.librechat.core.model.error.StreamErrorType
+import com.garfiec.librechat.core.model.queuedturn.AgentQueuedTurnReceipt
+import com.garfiec.librechat.core.model.queuedturn.PromotedSteer
+import com.garfiec.librechat.core.model.queuedturn.QueuedTurnSteer
 import com.garfiec.librechat.core.model.request.SteerArmRequest
 import com.garfiec.librechat.core.model.request.SteerCancelRequest
 import com.garfiec.librechat.core.model.request.SteerRequest
@@ -21,6 +25,7 @@ import com.garfiec.librechat.feature.chat.viewmodel.SteerNotice
 import com.garfiec.librechat.feature.chat.viewmodel.SteerState
 import com.garfiec.librechat.feature.chat.viewmodel.SteeringHandle
 import com.garfiec.librechat.feature.chat.viewmodel.refusalErrorMarker
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Clock
@@ -71,7 +76,7 @@ class SteeringDelegate(
     private val enqueueParked: (QueuedMessage) -> Unit,
     /**
      * Holds the follow-up queue instead of letting it auto-drain. Used for steers the server
-     * PARKED for a run that ended while nobody was attached — see [reclaimParked].
+     * PARKED when their run ended — see [reclaimParked].
      */
     private val pauseQueue: () -> Unit,
     /**
@@ -100,6 +105,14 @@ class SteeringDelegate(
     private val onSteerNotice: (SteerNotice) -> Unit = {},
     /** How long [arm] waits for the server before saying it couldn't confirm (`interface.steerArmConfirmationTimeoutMs`). */
     private val armTimeoutMs: () -> Long = { DEFAULT_STEER_ARM_CONFIRMATION_TIMEOUT_MS },
+    /**
+     * Whether a steer composed as this follow-up may be promoted by the server to a durable queued
+     * turn if the run ends without applying it (`promoteLeftover`): the server must support it and
+     * be able to own the follow-up as it would a queued one.
+     */
+    private val promotable: (QueuedMessage) -> Boolean = { false },
+    /** Shows the queued turns the server promoted unapplied steers to, as its own queued rows. */
+    private val adoptPromotedTurns: (List<AgentQueuedTurnReceipt>) -> Unit = {},
 ) {
 
     /**
@@ -145,8 +158,8 @@ class SteeringDelegate(
         val spec: QueuedMessage?,
         /**
          * Excerpts a SERVER report handed over for a steer with no local spec (a reconnect,
-         * another device, a terminal report). Claim-on-read: the server drops its copy, so these
-         * are the only remaining one and must reach the follow-up the re-home builds.
+         * another device, a terminal report). They must reach the follow-up the re-home builds,
+         * or the user's selections are lost.
          */
         val reportedQuotes: List<String> = emptyList(),
         /** The turn this steer was sent into; see [turnEpoch]. */
@@ -213,6 +226,7 @@ class SteeringDelegate(
             requestedPreempt = interrupt,
         )
         publishChips()
+        val promote = promotable(fallback)
 
         handle.scope.launch {
             val result = chatRepository.steerChat(
@@ -225,6 +239,8 @@ class SteeringDelegate(
                     quotes = fallback.quotes.takeIf { it.isNotEmpty() },
                     clientSteerId = localId,
                     preempt = true.takeIf { interrupt },
+                    promoteLeftover = true.takeIf { promote },
+                    codeApprovalMode = fallback.codeWorkspace?.approvalMode?.takeIf { promote },
                 ),
             )
             val record = records[localId] ?: return@launch
@@ -373,6 +389,9 @@ class SteeringDelegate(
         if (!isStreaming() || record.turnEpoch != turnEpoch) {
             records[serverId] = record.copy(status = SteerRecord.Status.RECLAIMED)
             publishChips()
+            // Before the enqueue, which can start the follow-up: the server won't hand over the
+            // parked copy while a run is active.
+            claimParkedCopy()
             record.spec?.let(::queueAsFollowUp)
             return
         }
@@ -533,9 +552,9 @@ class SteeringDelegate(
      * Takes back steers the run accepted but never injected — reported on the `final` frame, the
      * abort ack, and `/chat/status`'s `unrecoveredSteers`.
      *
-     * All three are claim-on-read: the server drops its copy as it hands them over, so this is
-     * the last chance to keep the words. They become queued follow-ups, because the run they
-     * were meant to steer is finished and the user still asked for these things to be said.
+     * Each may be the last report this client gets, so this is the last chance to keep the words.
+     * They become queued follow-ups, because the run they were meant to steer is finished and the
+     * user still asked for these things to be said.
      *
      * Steers this client sent keep the spec they were composed with; ones it only learned about
      * here (another device, a reconnect) get a fresh snapshot of the current config.
@@ -544,8 +563,12 @@ class SteeringDelegate(
      * again on the aborted final — so ids already settled are skipped rather than queued a second
      * time. A steer the user cancelled is skipped for the same reason it is not re-seeded.
      */
-    fun reclaim(steers: List<PendingSteer>): Int =
-        reclaimInto(steers, enqueueFollowUp).also { if (it > 0) onQueuedAsFollowUp(it) }
+    fun reclaim(steers: List<PendingSteer>): Int {
+        val queued = reclaimInto(steers, enqueueFollowUp)
+        if (steers.isNotEmpty()) claimParkedCopy()
+        if (queued > 0) onQueuedAsFollowUp(queued)
+        return queued
+    }
 
     /** [enqueueFollowUp] for one steer this client sent, telling the user it went to the queue. */
     private fun queueAsFollowUp(spec: QueuedMessage) {
@@ -556,6 +579,23 @@ class SteeringDelegate(
     /** [reclaim] for a stopped run's reports — the abort ack and the aborted final. */
     fun reclaimAborted(steers: List<PendingSteer>) {
         reclaimInto(steers, enqueueParked)
+        if (steers.isNotEmpty()) claimParkedCopy()
+    }
+
+    /**
+     * The server parks every steer a run leaves behind even when a report already delivered it, so
+     * each conversion claims that copy once its records are settled, or a later open queues it again.
+     * Called after the records are tombstoned (the claim dedupes against them) and before the queue
+     * can drain: [reclaim] enqueues first, but its queue cannot drain while the run is still
+     * streaming. UNDISPATCHED so the GET is issued before that drain's start POST.
+     * Never call it from [reclaimParked], which is the claim itself.
+     */
+    private fun claimParkedCopy() {
+        val conversationId = handle.state.conversationId ?: return
+        handle.scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            suspendRunCatching { chatRepository.checkStreamStatus(conversationId, ::reclaimParked) }
+                .onFailure { Logger.d(it) { "Parked steer claim failed" } }
+        }
     }
 
     private fun reclaimInto(steers: List<PendingSteer>, enqueue: (QueuedMessage) -> Unit): Int {
@@ -580,12 +620,13 @@ class SteeringDelegate(
      * same message twice.
      */
     fun reclaimLocalChips() {
-        records.filterValues { it.status == SteerRecord.Status.PENDING && it.turnEpoch == turnEpoch }
+        val rehomed = records.filterValues { it.status == SteerRecord.Status.PENDING && it.turnEpoch == turnEpoch }
             .entries
             .sortedBy { it.value.createdAt }
-            .forEach { (id, record) -> rehome(id, record, enqueueParked) }
+            .count { (id, record) -> rehome(id, record, enqueueParked) }
         evictSettled()
         publishChips()
+        if (rehomed > 0) claimParkedCopy()
     }
 
     /**
@@ -628,6 +669,49 @@ class SteeringDelegate(
             ?: return false
         enqueue(spec)
         return true
+    }
+
+    /**
+     * Adopts the final frame's `promotedSteers`: steers the run never applied that the server made
+     * durable queued turns. Called before [reclaim], so neither it nor a later report can re-home
+     * their words; the turns show as the server's own queued rows.
+     */
+    fun adoptPromoted(promoted: List<PromotedSteer>) {
+        if (promoted.isEmpty()) return
+        adoptPromotedTurns(
+            promoted.map { entry ->
+                val steer = entry.receipt.steer
+                    ?: QueuedTurnSteer(steerId = entry.steerId, clientSteerId = entry.clientSteerId ?: entry.steerId)
+                entry.receipt.copy(steer = steer)
+            },
+        )
+    }
+
+    /**
+     * Retires the steer a promoted queued turn names: the server runs its words now. Returns the
+     * local id of the queue row they were already re-homed into, if any, so that row can become
+     * the server's turn rather than a second send.
+     */
+    fun claimPromoted(steer: QueuedTurnSteer): String? {
+        val ids = listOf(steer.steerId, steer.clientSteerId).filter { it.isNotBlank() }.distinct()
+        var rehomedLocalId: String? = null
+        var changed = false
+        for (id in ids) {
+            val record = records[id] ?: continue
+            when {
+                record.isLive -> {
+                    records[id] = record.copy(status = SteerRecord.Status.RECLAIMED)
+                    changed = true
+                }
+                record.status == SteerRecord.Status.RECLAIMED -> rehomedLocalId = rehomedLocalId ?: record.spec?.localId
+                else -> Unit
+            }
+        }
+        if (changed) {
+            evictSettled()
+            publishChips()
+        }
+        return rehomedLocalId
     }
 
     /** Withdraws a queued steer. Optimistic — the row goes immediately, the POST just confirms. */
@@ -679,8 +763,9 @@ class SteeringDelegate(
     }
 
     /**
-     * Claims steers the server PARKED because the run ended with no subscriber attached, and
-     * holds them instead of firing them.
+     * Claims steers the server PARKED when their run ended (it parks every leftover, even one a
+     * report already delivered), and holds them instead of firing them. Ids this ViewModel already
+     * settled are skipped, so the claim [claimParkedCopy] makes after a conversion queues nothing.
      *
      * Separate from [reclaim] because of where these arrive: `/chat/status` hands them over on
      * conversation OPEN, in a fresh ViewModel whose queue is empty and unpaused — so the ordinary

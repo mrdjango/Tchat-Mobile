@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.garfiec.librechat.core.common.ChannelPolicy
 import com.garfiec.librechat.core.common.DistributionChannel
+import com.garfiec.librechat.core.model.preferences.ArtifactDisplayMode
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -104,6 +105,18 @@ class PreferenceMigrationRunnerTest {
 
         assertThat(prefs[AppPreferences.ArtifactDisplay.key]).isNull()
         assertThat(prefs[PreferenceMigrationRunner.LEDGER]).contains("20261112-artifacts-automatic")
+    }
+
+    @Test
+    fun shippedMigrations_moveEveryFilesViewChoiceToTheGridDefault() = runTest(testDispatcher) {
+        withStore(migrations = null) { store ->
+            store.edit { it[SettingsDataStore.KEY_FILES_VIEW_MODE] = "list" }
+        }
+
+        val prefs = withStore(PreferenceMigrations.all) { it.data.first() }
+
+        assertThat(prefs[SettingsDataStore.KEY_FILES_VIEW_MODE]).isNull()
+        assertThat(prefs[PreferenceMigrationRunner.LEDGER]).contains("20261124-files-grid")
     }
 
     @Test

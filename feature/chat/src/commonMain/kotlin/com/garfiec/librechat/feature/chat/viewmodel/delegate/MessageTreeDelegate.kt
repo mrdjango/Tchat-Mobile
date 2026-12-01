@@ -35,16 +35,23 @@ class MessageTreeDelegate(
         // streaming reply back to the end. rerunEdit/regenerateMessage are likewise
         // gated on isStreaming; this closes the same gap for sibling navigation.
         if (handle.state.isStreaming) return
-        // Only mutate the branch selection; the observeMessages/activeBranches combine in
-        // loadConversation recomputes displayMessages off the Main thread in response, so the
-        // tree walk no longer runs synchronously on this UI click path.
+        // In a saved chat only the branch selection changes; the observeMessages/activeBranches
+        // combine in loadConversation recomputes displayMessages off the Main thread in response.
+        // A temporary chat has no such observer, so its path is rebuilt here.
         handle.update {
             val newBranches = content.activeBranches.toMutableMap()
             newBranches[parentMessageId] = siblingIndex
             // The context gauge is left alone: ContextProjectionDelegate re-resolves it from the
             // rebuilt displayMessages one dispatch later. Clearing it here would flash the gauge
             // hidden in between.
-            content = content.copy(activeBranches = newBranches)
+            content = if (conversation.isTemporaryChat) {
+                content.copy(
+                    activeBranches = newBranches,
+                    displayMessages = buildActiveMessagePath(content.messages, newBranches),
+                )
+            } else {
+                content.copy(activeBranches = newBranches)
+            }
         }
     }
 
@@ -144,6 +151,7 @@ class MessageTreeDelegate(
                 isStreaming = false,
                 streamingContent = "",
                 streamingThinking = "",
+                streamingSummary = "",
                 // The stream is over, so no retry can be pending. Matters for a Final that
                 // lands while a reconnect banner is up (e.g. a stop during a retry window):
                 // without this the stale banner survives the finalize.
@@ -178,7 +186,7 @@ class MessageTreeDelegate(
     /**
      * The `activeBranches` keys under which this Final put a new sibling: the request's when it took
      * this turn's optimistic slot or had no reply in [before] (a re-attached edit or retry has no
-     * optimistic id), and the response's when its id wasn't in [before] (a Continue reuses it).
+     * optimistic id), and the response's when its id wasn't in [before].
      * A compaction's request is the existing branch leaf, so it never counts as new.
      */
     private fun appendedSiblingKeys(
@@ -225,6 +233,7 @@ class MessageTreeDelegate(
                 isStreaming = false,
                 streamingContent = "",
                 streamingThinking = "",
+                streamingSummary = "",
                 retryInfo = null,
                 activeToolCalls = emptyList(),
                 sandboxStartingToolCallIds = emptySet(),

@@ -154,7 +154,7 @@ class ChatViewModelKeepAndContinueTest {
             val continued = sends.last()
             assertThat(sends).hasSize(2)
             assertThat(continued.isContinued).isTrue()
-            assertThat(continued.responseMessageId).isEqualTo(KEPT_ID)
+            assertThat(continued.responseMessageId).isEqualTo("${KEPT_ID}_")
             assertThat(continued.addedConvo).isNull()
             // Lane B's answer is continued by lane B's model, not by the chat's (lane A's).
             assertThat(continued.endpoint).isEqualTo(SECOND_ENDPOINT)
@@ -300,7 +300,7 @@ class ChatViewModelKeepAndContinueTest {
             runCurrent()
 
             assertThat(sends.single().isContinued).isTrue()
-            assertThat(sends.single().responseMessageId).isEqualTo(KEPT_ID)
+            assertThat(sends.single().responseMessageId).isEqualTo("${KEPT_ID}_")
             assertThat(vm.uiState.value.isStreaming).isTrue()
             assertThat(vm.uiState.value.error).isNotEqualTo(ChatNotice.CONTINUE_RESPONSE_FAILED.marker())
             // Keeping lane B in a saved chat is a pick like any other.
@@ -319,16 +319,15 @@ class ChatViewModelKeepAndContinueTest {
         }
 
     @Test
-    fun `rerunning an edited reply in a comparison re-runs both lanes`() =
+    fun `rerunning an edited question in a comparison re-runs both lanes`() =
         vmTest(seed = listOf(USER, PARALLEL)) { vm ->
-            vm.startEditing(PARALLEL_ID)
-            vm.onEditPartTextChanged(0, "edited answer")
+            vm.startEditing(USER.messageId)
+            vm.onEditTextChanged("Which is better, really?")
             vm.rerunEdit()
             runCurrent()
 
             val rerun = sends.single()
             assertThat(rerun.addedConvo?.endpoint).isEqualTo(SECOND_ENDPOINT)
-            assertThat(rerun.responseMessageId).isEqualTo(PARALLEL_ID)
             val comparison = vm.uiState.value.comparisonState
             assertThat(comparison.primaryIsStreaming).isTrue()
             assertThat(comparison.secondaryIsStreaming).isTrue()

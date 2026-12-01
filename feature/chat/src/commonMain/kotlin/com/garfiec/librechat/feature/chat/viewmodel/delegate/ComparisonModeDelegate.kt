@@ -344,16 +344,12 @@ class ComparisonModeDelegate(
     private fun routeToolCallClosed(event: StreamEvent.ToolCallClosed) {
         if (isSecondaryEvent(event.agentId)) {
             handle.update {
-                val updated = comparisonState.secondaryActiveToolCalls.map { tc ->
-                    if (tc.id == event.toolCallId) tc.closedBy(event) else tc
-                }
+                val updated = comparisonState.secondaryActiveToolCalls.settled(event.toolCallId) { it.closedBy(event) }
                 comparisonState = comparisonState.copy(secondaryActiveToolCalls = updated)
             }
         } else {
             handle.update {
-                val updated = comparisonState.primaryActiveToolCalls.map { tc ->
-                    if (tc.id == event.toolCallId) tc.closedBy(event) else tc
-                }
+                val updated = comparisonState.primaryActiveToolCalls.settled(event.toolCallId) { it.closedBy(event) }
                 comparisonState = comparisonState.copy(primaryActiveToolCalls = updated)
             }
         }
@@ -508,16 +504,12 @@ class ComparisonModeDelegate(
     private fun routeToolCallComplete(event: StreamEvent.ToolCallComplete) {
         if (isSecondaryEvent(event.agentId)) {
             handle.update {
-                val updated = comparisonState.secondaryActiveToolCalls.map { tc ->
-                    if (tc.id == event.toolCallId) tc.completedBy(event) else tc
-                }
+                val updated = comparisonState.secondaryActiveToolCalls.settled(event.toolCallId) { it.completedBy(event) }
                 comparisonState = comparisonState.copy(secondaryActiveToolCalls = updated)
             }
         } else {
             handle.update {
-                val updated = comparisonState.primaryActiveToolCalls.map { tc ->
-                    if (tc.id == event.toolCallId) tc.completedBy(event) else tc
-                }
+                val updated = comparisonState.primaryActiveToolCalls.settled(event.toolCallId) { it.completedBy(event) }
                 comparisonState = comparisonState.copy(primaryActiveToolCalls = updated)
             }
         }
@@ -621,8 +613,7 @@ class ComparisonModeDelegate(
      * id: at once, or with [afterReload] once the reload has settled.
      *
      * The server's saved message goes into the tree in the update that ends the comparison, as web
-     * appends it without refetching (`useBranchMessageMutation`). A temporary chat depends on that:
-     * it never loads from the server or Room.
+     * appends it without refetching (`useBranchMessageMutation`).
      *
      * [afterReload] holds a Continue until the reload settles: a reload that lands mid-stream writes
      * Room and the observer rebuilds the path without the streaming anchor. [KEEP_RELOAD_TIMEOUT_MS]
