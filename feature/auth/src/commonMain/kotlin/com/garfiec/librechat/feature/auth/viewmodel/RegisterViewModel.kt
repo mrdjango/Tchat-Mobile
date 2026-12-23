@@ -3,6 +3,7 @@ package com.garfiec.librechat.feature.auth.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.garfiec.librechat.core.common.result.ApiException
+import com.garfiec.librechat.core.common.result.FailureKind
 import com.garfiec.librechat.core.common.result.Result
 import com.garfiec.librechat.core.data.datastore.ServerDataStore
 import com.garfiec.librechat.core.data.repository.AccountSwitcher
@@ -35,6 +36,7 @@ class RegisterViewModel(
                 _uiState.value = _uiState.value.copy(
                     minPasswordLength = config.minPasswordLength ?: 8,
                     policyLinks = PolicyLinks.from(config, url),
+                    logo = DeploymentLogo.from(config, url),
                     emailEnabled = config.emailEnabled,
                     emailLoginEnabled = config.emailLoginEnabled,
                 )
@@ -133,9 +135,14 @@ class RegisterViewModel(
     }
 
     private fun showError(result: Result.Error) {
+        if (result.kind == FailureKind.AccessGateway) {
+            _uiState.value = _uiState.value.copy(isLoading = false, gateBlocked = true)
+            return
+        }
         _uiState.value = _uiState.value.copy(
             isLoading = false,
-            error = result.message ?: "Registration failed",
+            error = result.message,
+            registerError = RegisterError.Failed.takeIf { result.message == null },
             refusal = result.authRefusalOrNull(),
             offerDiagnosticLog = result.offersDiagnosticLog(),
         )

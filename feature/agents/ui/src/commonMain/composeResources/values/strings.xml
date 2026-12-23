@@ -179,6 +179,8 @@
     <string name="end_after_tools_description">Stop after tool execution completes</string>
     <string name="label_hide_sequential_outputs">Hide sequential outputs</string>
     <string name="hide_sequential_description">Hide intermediate tool outputs</string>
+    <string name="label_text_only_model">Text-only model</string>
+    <string name="text_only_model_description">Turn on if this agent’s model can’t read images. It gets a short note in place of each image, while other agents in a chain or handoff still see it.</string>
     <string name="label_recursion_limit">Recursion limit</string>
     <string name="recursion_limit_description">Maximum number of recursive tool calls</string>
 
@@ -208,10 +210,9 @@
 
     <!-- Chain (sequential multi-agent) -->
     <string name="chain_agents_count">Chain Agents (%1$d)</string>
-    <string name="chain_description">Agents that run in sequence after this one. Cap is %1$d.</string>
-    <string name="no_chain_agents">No chain agents configured.</string>
-    <string name="add_chain_agent">Add chain agent</string>
-    <string name="chain_full">Maximum number of chain agents reached.</string>
+    <string name="chain_deprecated">Agent chains are deprecated. Existing chains still run.</string>
+    <string name="chain_migrate">Use subagents or handoffs for new orchestration. Remove this chain before migrating.</string>
+    <string name="remove_chain">Remove chain</string>
     <!-- Handoffs (graph edges) -->
     <string name="handoff_edges_count">Handoff Edges (%1$d)</string>
     <string name="handoff_edges_description">Graph routing edges for dynamic multi-agent handoff.</string>

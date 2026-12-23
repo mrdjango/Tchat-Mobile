@@ -179,6 +179,8 @@
     <string name="end_after_tools_description">도구 실행이 완료되면 중지합니다</string>
     <string name="label_hide_sequential_outputs">순차 출력 숨기기</string>
     <string name="hide_sequential_description">중간 도구 출력 숨기기</string>
+    <string name="label_text_only_model">텍스트 전용 모델</string>
+    <string name="text_only_model_description">이 에이전트의 모델이 이미지를 읽을 수 없다면 켜세요. 각 이미지 대신 짧은 메모를 받으며, 체인이나 인계에 참여한 다른 에이전트는 계속 이미지를 볼 수 있습니다.</string>
     <string name="label_recursion_limit">재귀 한도</string>
     <string name="recursion_limit_description">재귀 도구 호출의 최대 횟수</string>
 
@@ -208,10 +210,9 @@
 
     <!-- Chain (sequential multi-agent) -->
     <string name="chain_agents_count">체인 에이전트 (%1$d)</string>
-    <string name="chain_description">이 에이전트 이후에 순차적으로 실행되는 에이전트입니다. 한도는 %1$d개입니다.</string>
-    <string name="no_chain_agents">구성된 체인 에이전트가 없습니다.</string>
-    <string name="add_chain_agent">체인 에이전트 추가</string>
-    <string name="chain_full">체인 에이전트의 최대 수에 도달했습니다.</string>
+    <string name="chain_deprecated">에이전트 체인은 더 이상 사용되지 않습니다. 기존 체인은 계속 실행됩니다.</string>
+    <string name="chain_migrate">새로운 오케스트레이션에는 서브에이전트 또는 인계를 사용하세요. 마이그레이션하기 전에 이 체인을 제거하세요.</string>
+    <string name="remove_chain">체인 제거</string>
     <!-- Handoffs (graph edges) -->
     <string name="handoff_edges_count">인계 엣지 (%1$d)</string>
     <string name="handoff_edges_description">동적 다중 에이전트 인계를 위한 그래프 라우팅 엣지.</string>

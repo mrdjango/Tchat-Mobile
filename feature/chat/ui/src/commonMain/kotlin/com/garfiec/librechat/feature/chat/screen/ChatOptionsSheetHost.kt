@@ -18,6 +18,8 @@ import com.garfiec.librechat.feature.chat.tchat.tchatPickerActions
 import com.garfiec.librechat.feature.chat.util.keyHint
 import com.garfiec.librechat.feature.chat.viewmodel.ChatActions
 import com.garfiec.librechat.feature.chat.viewmodel.ChatUiState
+import com.garfiec.librechat.feature.chat.viewmodel.chatInputGates
+import com.garfiec.librechat.feature.chat.viewmodel.pinnedToolsOnLine
 
 /**
  * Hosts the chat options sheet (the "+" menu, with selector/parameters as pages) for both
@@ -99,6 +101,8 @@ fun ChatOptionsSheetHost(
             onToggleTool = actions::toggleTool,
             artifactsMode = uiState.selection.artifactsMode,
             onSetArtifactsMode = actions::setArtifactsMode,
+            pinnedTools = uiState.pinnedToolsOnLine,
+            onPinTool = actions::setToolPinned,
             mcpServers = uiState.offeredMcpServers,
             selectedMcpServerNames = uiState.effectiveMcpServerNames,
             onToggleMcpServer = actions::toggleMcpServer,
@@ -122,6 +126,7 @@ fun ChatOptionsSheetHost(
             contextBarPlacement = uiState.contextBarPlacement,
             contextGaugeExpanded = uiState.contextGaugeExpanded,
             onContextGaugeExpandedChange = actions::setContextGaugeExpanded,
+            onOpenConversationInfo = actions::openConversationInfo.takeIf { uiState.conversationId != null },
             onSignInMcpServer = onSignInMcpServer,
             onCancelMcpSignIn = onCancelMcpSignIn,
             onSetUpMcpServer = onSetUpMcpServer,
@@ -181,6 +186,7 @@ fun ChatOptionsSheetHost(
             dropParams = remember(uiState.gates.dropParamsMap, parameterTarget) {
                 parameterTarget.dropParams(uiState.gates.dropParamsMap)
             },
+            firstPartyEndpoint = parameterTarget.firstPartyEndpoint,
             onSaveAsPreset = {
                 controller.close()
                 onShowSavePresetDialog()

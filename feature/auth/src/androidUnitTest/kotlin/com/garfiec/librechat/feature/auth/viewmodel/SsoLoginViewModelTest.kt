@@ -1,6 +1,8 @@
 package com.garfiec.librechat.feature.auth.viewmodel
 
+import com.garfiec.librechat.core.common.result.AccessGatewayException
 import com.garfiec.librechat.core.common.result.ApiException
+import com.garfiec.librechat.core.common.result.FailureKind
 import com.garfiec.librechat.core.common.result.Result
 import com.garfiec.librechat.core.data.datastore.ServerDataStore
 import com.garfiec.librechat.core.data.repository.AccountSwitcher
@@ -8,6 +10,7 @@ import com.garfiec.librechat.core.data.repository.AuthRepository
 import com.garfiec.librechat.core.data.repository.PendingAddSession
 import com.garfiec.librechat.core.model.User
 import com.garfiec.librechat.core.model.auth.AuthCookies
+import com.garfiec.librechat.feature.auth.screen.GatePageSession
 import com.google.common.truth.Truth.assertThat
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -41,6 +44,7 @@ class SsoLoginViewModelTest {
         Dispatchers.setMain(testDispatcher)
         every { serverDataStore.getBaseUrl() } returns LIVE_SERVER
         every { accountSwitcher.pendingAdd } returns null
+        GatePageSession.drop()
     }
 
     @After
@@ -67,6 +71,30 @@ class SsoLoginViewModelTest {
 
         every { accountSwitcher.signInReauthenticatesActive() } returns false
         assertThat(createViewModel().keepProviderSession).isFalse()
+    }
+
+    /** The gate in front of the server and its SSO share a provider: the user signs in to it once. */
+    @Test
+    fun `takes the provider session a gate page sign-in on this server left, once`() = runTest {
+        every { accountSwitcher.signInReauthenticatesActive() } returns false
+        var cleared = false
+        GatePageSession.keep(LIVE_SERVER) { cleared = true }
+
+        assertThat(createViewModel().keepProviderSession).isTrue()
+        assertThat(createViewModel().keepProviderSession).isFalse()
+        GatePageSession.drop()
+        assertThat(cleared).isFalse()
+    }
+
+    @Test
+    fun `a gate page sign-in on another server is cleared, not handed over`() = runTest {
+        every { accountSwitcher.signInReauthenticatesActive() } returns false
+        var cleared = false
+        GatePageSession.keep(ADD_SERVER) { cleared = true }
+
+        assertThat(createViewModel().keepProviderSession).isFalse()
+        assertThat(cleared).isTrue()
+        assertThat(GatePageSession.take(ADD_SERVER)).isFalse()
     }
 
     @Test
@@ -127,6 +155,19 @@ class SsoLoginViewModelTest {
     }
 
     @Test
+    fun `a token exchange the access gateway refuses goes back to the gate instead of an error`() = runTest {
+        coEvery { authRepository.loginWithOAuthToken(AuthCookies(TOKEN)) } returns
+            Result.Error(AccessGatewayException(), "gateway", FailureKind.AccessGateway)
+        val viewModel = createViewModel()
+
+        viewModel.onTokenCapture(AuthCookies(TOKEN))
+        advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.gateBlocked).isTrue()
+        assertThat(viewModel.uiState.value.error).isNull()
+    }
+
+    @Test
     fun `a rejected token with no message leaves the wording to the screen`() = runTest {
         coEvery { authRepository.loginWithOAuthToken(AuthCookies(TOKEN)) } returns Result.Error(message = null)
         val viewModel = createViewModel()
@@ -181,6 +222,33 @@ class SsoLoginViewModelTest {
 
         assertThat(viewModel.uiState.value.error).isEqualTo(SsoLoginError.CaptureFailed)
         coVerify(exactly = 0) { authRepository.loginWithOAuthToken(any()) }
+    }
+
+    @Test
+    fun `a gateway block fails with the gateway error`() = runTest {
+        val viewModel = createViewModel()
+
+        viewModel.onGatewayBlocked()
+        advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.error).isEqualTo(SsoLoginError.GatewayBlocked)
+        coVerify(exactly = 0) { authRepository.loginWithOAuthToken(any()) }
+    }
+
+    @Test
+    fun `a late gateway block does not clobber a completed sign-in`() = runTest {
+        coEvery { authRepository.loginWithOAuthToken(AuthCookies(TOKEN)) } returns Result.Success(user)
+        val viewModel = createViewModel()
+
+        viewModel.onTokenCapture(AuthCookies(TOKEN))
+        advanceUntilIdle()
+        viewModel.onGatewayBlocked()
+        advanceUntilIdle()
+
+        with(viewModel.uiState.value) {
+            assertThat(isLoggedIn).isTrue()
+            assertThat(error).isNull()
+        }
     }
 
     @Test

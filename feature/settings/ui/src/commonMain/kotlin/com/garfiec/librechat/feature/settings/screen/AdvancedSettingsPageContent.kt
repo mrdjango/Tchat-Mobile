@@ -38,6 +38,8 @@ import com.garfiec.librechat.core.ui.resources.artifacts_mode_title
 import com.garfiec.librechat.feature.settings.navigation.AdvancedSection
 import com.garfiec.librechat.feature.settings.resources.*
 import com.garfiec.librechat.feature.settings.resources.Res
+import com.garfiec.librechat.feature.settings.resources.server_certificates
+import com.garfiec.librechat.feature.settings.resources.server_certificates_subtitle
 import com.garfiec.librechat.feature.settings.viewmodel.ArtifactLibraryChoice
 import com.garfiec.librechat.feature.settings.viewmodel.ChatSettingsGates
 import com.garfiec.librechat.feature.settings.viewmodel.ChatSettingsUiState
@@ -95,6 +97,7 @@ fun AdvancedSettingsPageContent(
     onNavigateToPresets: () -> Unit,
     onNavigateToApiKeys: () -> Unit,
     onNavigateToCodeExecution: () -> Unit,
+    onNavigateToServerCertificates: () -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
 ) {
@@ -117,6 +120,7 @@ fun AdvancedSettingsPageContent(
         onSttOnDeviceChange = actions.onSttOnDeviceChange,
         onAdvancedSearchChange = actions.onAdvancedSearchChange,
         onOpenServerConnection = onOpenServerConnection,
+        onOpenServerCertificates = onNavigateToServerCertificates,
         onOpenPresets = onNavigateToPresets,
         onOpenApiKeys = onNavigateToApiKeys,
         onOpenCodeEnvironments = onNavigateToCodeExecution,
@@ -261,6 +265,7 @@ internal fun AdvancedSettingsContent(
     onSttOnDeviceChange: (Boolean) -> Unit,
     onAdvancedSearchChange: (Boolean) -> Unit,
     onOpenServerConnection: () -> Unit,
+    onOpenServerCertificates: () -> Unit,
     onOpenPresets: () -> Unit,
     onOpenApiKeys: () -> Unit,
     onOpenCodeEnvironments: () -> Unit,
@@ -418,6 +423,16 @@ internal fun AdvancedSettingsContent(
                                 title = stringResource(Res.string.section_server_connection),
                                 summary = stringResource(Res.string.server_connection_subtitle),
                                 onClick = onOpenServerConnection,
+                            )
+                        },
+                    )
+                    // TCHAT: Tchat is pinned to one public-CA server, so no certificates to manage.
+                    add(
+                        "server_certificates" to {
+                            SettingsRow(
+                                title = stringResource(Res.string.server_certificates),
+                                summary = stringResource(Res.string.server_certificates_subtitle),
+                                onClick = onOpenServerCertificates,
                             )
                         },
                     )

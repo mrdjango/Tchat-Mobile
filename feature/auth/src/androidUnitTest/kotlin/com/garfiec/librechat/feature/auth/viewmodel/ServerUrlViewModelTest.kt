@@ -2,6 +2,8 @@ package com.garfiec.librechat.feature.auth.viewmodel
 
 import androidx.lifecycle.SavedStateHandle
 import com.garfiec.librechat.core.common.result.AccessGatewayException
+import com.garfiec.librechat.core.common.result.CertificateProblem
+import com.garfiec.librechat.core.common.result.CertificateRejectedException
 import com.garfiec.librechat.core.common.result.FailureKind
 import com.garfiec.librechat.core.common.result.Result
 import com.garfiec.librechat.core.data.datastore.AccountEntry
@@ -17,9 +19,12 @@ import com.garfiec.librechat.core.data.repository.ServerProbeFailure
 import com.garfiec.librechat.core.data.repository.ServerRepository
 import com.garfiec.librechat.core.data.repository.ServerResolution
 import com.garfiec.librechat.core.model.config.StartupConfig
+import com.garfiec.librechat.core.model.server.CertificateSummary
 import com.garfiec.librechat.core.model.server.HeaderRejection
 import com.garfiec.librechat.core.model.server.HeaderWriteFailure
+import com.garfiec.librechat.core.network.client.CertificateTrustRegistry
 import com.garfiec.librechat.core.ui.components.CustomHeaderRow
+import com.garfiec.librechat.feature.auth.screen.GatePageSession
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import io.mockk.coEvery
@@ -27,6 +32,7 @@ import io.mockk.coVerify
 import io.mockk.coVerifyOrder
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -74,6 +80,7 @@ class ServerUrlViewModelTest {
     @Before
     fun setup() {
         Dispatchers.setMain(testDispatcher)
+        GatePageSession.drop()
         // A relaxed default is not HeaderWriteResult.Saved, and Connect stops on anything else —
         // reading it as "the credential never reached disk". Default to a store that works; the
         // tests about failure say so.
@@ -104,7 +111,10 @@ class ServerUrlViewModelTest {
         addAccount = addAccount,
         cleartextBlockedForDomainNames = cleartextBlockedForDomainNames,
         gateAccess = gateAccess,
+        certificateTrust = certificateTrust,
     )
+
+    private val certificateTrust = CertificateTrustRegistry()
 
     @Test
     fun `a typed address and header rows survive process death over the stored server's prefill`() =
@@ -244,14 +254,14 @@ class ServerUrlViewModelTest {
             assertThat(viewModel.uiState.value.isValidated).isFalse()
             assertThat(viewModel.uiState.value.error).isEqualTo(ServerUrlError.NotLibreChat)
             coVerify(exactly = 1) { accountSwitcher.cancelAdd() }
-            coVerify(exactly = 0) { accountSwitcher.beginAdd(any()) }
+            coVerify(exactly = 0) { accountSwitcher.beginAdd(any(), any()) }
             coVerify(exactly = 0) { accountSwitcher.prepareForSignIn(any()) }
             coVerify(exactly = 0) { serverDataStore.setServerUrl(any()) }
         }
 
     @Test
     fun `add mode surfaces a beginAdd failure as an error instead of crashing`() = runTest(testDispatcher) {
-        coEvery { accountSwitcher.beginAdd(any()) } throws IllegalStateException("no active account")
+        coEvery { accountSwitcher.beginAdd(any(), any()) } throws IllegalStateException("no active account")
         val viewModel = createViewModel(addAccount = true)
         advanceUntilIdle()
 
@@ -278,7 +288,7 @@ class ServerUrlViewModelTest {
         coVerify(exactly = 0) { accountSwitcher.prepareForSignIn(any()) }
         coVerify(exactly = 0) { serverDataStore.setServerUrl(any()) }
         coVerify(exactly = 0) { configRepository.publishStartupConfig(any()) }
-        coVerify(exactly = 0) { accountSwitcher.beginAdd(any()) }
+        coVerify(exactly = 0) { accountSwitcher.beginAdd(any(), any()) }
     }
 
     @Test
@@ -287,7 +297,7 @@ class ServerUrlViewModelTest {
             val expected = mapOf(
                 ServerProbeFailure.Unreachable to ServerUrlError.Unreachable,
                 ServerProbeFailure.Timeout to ServerUrlError.Timeout,
-                ServerProbeFailure.Tls to ServerUrlError.Tls,
+                ServerProbeFailure.Tls to ServerUrlError.Tls(problem = null),
                 ServerProbeFailure.Cleartext to ServerUrlError.Cleartext,
                 ServerProbeFailure.AccessGateway to ServerUrlError.AccessGateway,
                 ServerProbeFailure.NotLibreChat to ServerUrlError.NotLibreChat,
@@ -308,6 +318,60 @@ class ServerUrlViewModelTest {
                 assertWithMessage(reason.name).that(viewModel.uiState.value.error).isEqualTo(error)
             }
         }
+
+    @Test
+    fun `a rejected certificate reaches the screen with its cause`() = runTest(testDispatcher) {
+        coEvery { configRepository.resolveServer(any(), any()) } returns ServerResolution.Failed(
+            Result.Error(CertificateRejectedException(CertificateProblem.Expired), "An English sentence"),
+            ServerProbeFailure.Tls,
+        )
+        val viewModel = createViewModel(addAccount = false)
+        advanceUntilIdle()
+
+        viewModel.onUrlChanged(pendingUrl)
+        viewModel.validateAndConnect()
+        advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.error).isEqualTo(ServerUrlError.Tls(CertificateProblem.Expired))
+    }
+
+    @Test
+    fun `a certificate for another address shows its details and offers that address`() = runTest(testDispatcher) {
+        coEvery { configRepository.resolveServer(any(), any()) } answers {
+            certificateTrust.failed("chat.example.com", 8443, CertificateProblem.WrongHost, listOf(leafNaming("nas.home.lan")))
+            ServerResolution.Failed(Result.Error(CertificateRejectedException(CertificateProblem.WrongHost)), ServerProbeFailure.Tls)
+        }
+        val viewModel = createViewModel(addAccount = false)
+        advanceUntilIdle()
+
+        viewModel.onUrlChanged("https://chat.example.com:8443/librechat")
+        viewModel.validateAndConnect()
+        advanceUntilIdle()
+
+        val error = viewModel.uiState.value.error as ServerUrlError.Tls
+        assertThat(error.certificate?.leaf?.names).containsExactly("nas.home.lan")
+        assertThat(error.connectInstead)
+            .isEqualTo(AlternateAddress("nas.home.lan", "https://nas.home.lan:8443/librechat"))
+    }
+
+    @Test
+    fun `only one plain name other than the host tried is offered instead`() {
+        val url = "https://chat.example.com/librechat"
+        assertThat(alternateAddress(url, listOf("*.home.lan", "nas.home.lan"))?.url).isEqualTo("https://nas.home.lan/librechat")
+        assertThat(alternateAddress(url, listOf("a.home.lan", "b.home.lan"))).isNull()
+        assertThat(alternateAddress(url, listOf("CHAT.example.com"))).isNull()
+        assertThat(alternateAddress("https://[fd00::1]:8443", listOf("fd00::2"))?.url).isEqualTo("https://[fd00::2]:8443")
+    }
+
+    private fun leafNaming(name: String) = CertificateSummary(
+        subject = name,
+        names = listOf(name),
+        issuer = "Home Lab Root",
+        notBeforeMillis = 0,
+        notAfterMillis = 1,
+        sha256 = "AB",
+        isAuthority = false,
+    )
 
     @Test
     fun `another HTTP status keeps its own text`() = runTest(testDispatcher) {
@@ -340,21 +404,23 @@ class ServerUrlViewModelTest {
 
     /** The config's cache key derives from the live URL, so the URL has to be stored first. */
     @Test
-    fun `normal mode stores the resolved URL, then publishes its config`() = runTest(testDispatcher) {
-        val viewModel = createViewModel(addAccount = false)
-        advanceUntilIdle()
+    fun `normal mode stores the resolved URL, reseeds config from that server's cache, then publishes its config`() =
+        runTest(testDispatcher) {
+            val viewModel = createViewModel(addAccount = false)
+            advanceUntilIdle()
 
-        viewModel.onUrlChanged(pendingUrl)
-        viewModel.validateAndConnect()
-        advanceUntilIdle()
+            viewModel.onUrlChanged(pendingUrl)
+            viewModel.validateAndConnect()
+            advanceUntilIdle()
 
-        coVerifyOrder {
-            configRepository.resolveServer(listOf(pendingUrl), any())
-            accountSwitcher.prepareForSignIn(pendingUrl)
-            configRepository.publishStartupConfig(config)
+            coVerifyOrder {
+                configRepository.resolveServer(listOf(pendingUrl), any())
+                accountSwitcher.prepareForSignIn(pendingUrl)
+                configRepository.reloadForActiveServer()
+                configRepository.publishStartupConfig(config)
+            }
+            assertThat(viewModel.uiState.value.isValidated).isTrue()
         }
-        assertThat(viewModel.uiState.value.isValidated).isTrue()
-    }
 
     /**
      * Add mode starts empty: the live server is a known-server row instead. Its headers are a
@@ -415,12 +481,9 @@ class ServerUrlViewModelTest {
         }
     }
 
-    /**
-     * Add mode's deadline is earlier still: `beginAdd` mints the PendingRequestIdentity whose headers
-     * lambda reads the store, so a save landing after it probes with an empty header set.
-     */
+    /** The add session's identity carries the typed headers to sign-in; the store gets them at completion. */
     @Test
-    fun `add mode persists the headers before beginAdd mints the pending identity`() = runTest(testDispatcher) {
+    fun `add mode hands typed headers to beginAdd`() = runTest(testDispatcher) {
         val viewModel = createViewModel(addAccount = true)
         advanceUntilIdle()
 
@@ -432,17 +495,16 @@ class ServerUrlViewModelTest {
         advanceUntilIdle()
 
         coVerifyOrder {
-            serverRepository.setHeaders(pendingUrl, mapOf("CF-Access-Client-Id" to "id-value"))
             configRepository.resolveServer(listOf(pendingUrl), mapOf("CF-Access-Client-Id" to "id-value"))
-            accountSwitcher.beginAdd(pendingUrl)
+            accountSwitcher.beginAdd(pendingUrl, mapOf("CF-Access-Client-Id" to "id-value"))
         }
+        coVerify(exactly = 0) { serverRepository.setHeaders(any(), any()) }
     }
 
     /**
-     * The single-tap "add another account on the same server" flow the init comment advertises. Add
-     * mode prefills the ACTIVE server's URL with an empty editor, so an unconditional save writes an
-     * empty map — and an empty map means "delete this server's headers" to the store. That wipes the
-     * live session's gateway credential, which is plaintext-only and has no second copy.
+     * The single-tap "add another account on the same server" flow: the user taps the live server's
+     * known-server row with an empty editor. An empty map means "delete this server's headers" to the
+     * store, so a save would wipe the live session's gateway credential.
      */
     @Test
     fun `add mode tapping a signed-in server never writes over its headers`() =
@@ -480,22 +542,45 @@ class ServerUrlViewModelTest {
         coVerify(exactly = 0) { serverRepository.setHeaders(any(), any()) }
     }
 
-    /** Typing a credential in add mode is a real edit and must still reach the store. */
+    /**
+     * The store is keyed by server and feeds every live request, so a row typed for the live server's
+     * address would replace the signed-in account's gateway credential the moment it was written.
+     */
     @Test
-    fun `add mode still saves headers the user actually typed`() = runTest(testDispatcher) {
+    fun `add mode keeps typed headers off the live server when the probe fails`() = runTest(testDispatcher) {
+        coEvery { configRepository.resolveServer(any(), any()) } returns
+            ServerResolution.Failed(Result.Error(message = "unreachable"), ServerProbeFailure.Unreachable)
         val viewModel = createViewModel(addAccount = true)
         advanceUntilIdle()
 
-        viewModel.onUrlChanged(pendingUrl)
+        viewModel.onUrlChanged(liveUrl)
         viewModel.addHeaderRow()
-        viewModel.onHeaderNameChanged(0, "CF-Access-Client-Id")
-        viewModel.onHeaderValueChanged(0, "id-value")
+        viewModel.onHeaderNameChanged(0, "X-Typo")
+        viewModel.onHeaderValueChanged(0, "stale")
         viewModel.validateAndConnect()
         advanceUntilIdle()
 
-        coVerify(exactly = 1) {
-            serverRepository.setHeaders(pendingUrl, mapOf("CF-Access-Client-Id" to "id-value"))
-        }
+        coVerify(exactly = 0) { serverRepository.setHeaders(any(), any()) }
+        coVerify(exactly = 1) { accountSwitcher.cancelAdd() }
+    }
+
+    /** Backing out of the add-mode login after a probe that answered must leave the store as it was. */
+    @Test
+    fun `add mode keeps typed headers off the store when the probe succeeds`() = runTest(testDispatcher) {
+        val typed = mapOf("X-Typo" to "stale")
+        val viewModel = createViewModel(addAccount = true)
+        advanceUntilIdle()
+
+        viewModel.onUrlChanged(liveUrl)
+        viewModel.addHeaderRow()
+        viewModel.onHeaderNameChanged(0, "X-Typo")
+        viewModel.onHeaderValueChanged(0, "stale")
+        viewModel.validateAndConnect()
+        advanceUntilIdle()
+
+        coVerify(exactly = 0) { serverRepository.setHeaders(any(), any()) }
+        coVerify { configRepository.resolveServer(listOf(liveUrl), typed) }
+        coVerify { accountSwitcher.beginAdd(liveUrl, typed) }
     }
 
     /**
@@ -819,7 +904,7 @@ class ServerUrlViewModelTest {
      * probe would go out without it.
      */
     @Test
-    fun `typed headers follow the origin, before the add session reads them`() = runTest(testDispatcher) {
+    fun `typed headers follow the origin into the add session`() = runTest(testDispatcher) {
         originAnswers()
         val viewModel = createViewModel(addAccount = true)
         advanceUntilIdle()
@@ -832,12 +917,10 @@ class ServerUrlViewModelTest {
         advanceUntilIdle()
 
         coVerifyOrder {
-            serverRepository.setHeaders(pastedPage, typedHeaders)
             configRepository.resolveServer(listOf(pastedPage, origin), typedHeaders)
-            serverRepository.setHeaders(origin, typedHeaders)
-            serverRepository.setHeaders(pastedPage, emptyMap())
-            accountSwitcher.beginAdd(origin)
+            accountSwitcher.beginAdd(origin, typedHeaders)
         }
+        coVerify(exactly = 0) { serverRepository.setHeaders(any(), any()) }
     }
 
     /** Headers stored earlier under the typed address are carried to the probe, and to the origin. */
@@ -1055,6 +1138,153 @@ class ServerUrlViewModelTest {
 
         assertThat(viewModel.uiState.value.gate?.portalHost).isEqualTo("auth.example.com")
         assertThat(viewModel.uiState.value.error).isNull()
+    }
+
+    /** Back from a sign-in screen the gate refused; on an expiry this ViewModel is created on return. */
+    @Test
+    fun `reconnecting for the gate waits for the stored address and shows its gate`() = runTest(testDispatcher) {
+        val stored = CompletableDeferred<String>()
+        coEvery { serverDataStore.awaitBaseUrl() } coAnswers { stored.await() }
+        coEvery { configRepository.resolveServer(any(), any()) } returns gateBlock
+        val viewModel = createViewModel(addAccount = false)
+
+        viewModel.reconnectForGate()
+        advanceUntilIdle()
+        stored.complete(pendingUrl)
+        advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.gate?.serverUrl).isEqualTo(pendingUrl)
+        assertThat(viewModel.uiState.value.error).isNull()
+    }
+
+    @Test
+    fun `reconnecting for the gate in add mode shows the gate for the validated address`() = runTest(testDispatcher) {
+        val viewModel = createViewModel(addAccount = true)
+        viewModel.onUrlChanged(pendingUrl)
+        viewModel.validateAndConnect()
+        advanceUntilIdle()
+        viewModel.consumeValidated()
+        coEvery { configRepository.resolveServer(any(), any()) } returns gateBlock
+
+        viewModel.reconnectForGate()
+        advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.gate?.serverUrl).isEqualTo(pendingUrl)
+        assertThat(viewModel.uiState.value.isValidated).isFalse()
+    }
+
+    private val accessLogin =
+        "https://team.cloudflareaccess.com/cdn-cgi/access/login/b.example.com?kid=k&redirect_url=%2Fapi%2Fconfig&meta=m"
+
+    private fun accessBlock(portalUrl: String? = accessLogin) = ServerResolution.Failed(
+        Result.Error(
+            AccessGatewayException(portalUrl = portalUrl, signInAtServer = true),
+            "gateway",
+            FailureKind.AccessGateway,
+        ),
+        ServerProbeFailure.AccessGateway,
+    )
+
+    /**
+     * Cloudflare Access is signed in to on the server's own address, which Access redirects to a login
+     * URL it mints per request; the login URL from the rejection only names where.
+     */
+    @Test
+    fun `Cloudflare Access signs in on the server's page and stores the refused address as where to sign in`() =
+        runTest(testDispatcher) {
+            var gateSignedIn = false
+            coEvery { serverRepository.headersForServer(pendingUrl) } returns null
+            coEvery { configRepository.resolveServer(any(), any()) } coAnswers {
+                if (gateSignedIn) ServerResolution.Resolved(pendingUrl, config) else accessBlock()
+            }
+            coEvery { gateAccess.savePageSignIn(pendingUrl, "$pendingUrl/api/config", "CF_Authorization=jwt") } coAnswers {
+                gateSignedIn = true
+            }
+            val viewModel = createViewModel(addAccount = false)
+            viewModel.onUrlChanged(pendingUrl)
+            viewModel.validateAndConnect()
+            advanceUntilIdle()
+
+            val gate = viewModel.uiState.value.gate
+            assertThat(viewModel.uiState.value.error).isNull()
+            assertThat(gate?.portalHost).isEqualTo("team.cloudflareaccess.com")
+            assertThat(gate?.portalUrl).isEqualTo("$pendingUrl/api/config")
+            assertThat(gate?.browserSignIn).isFalse()
+            coVerify(exactly = 0) { gateAccess.offersBrowserSignIn(any()) }
+
+            viewModel.signInToGate()
+            assertThat(viewModel.uiState.value.gate?.pageSignIn).isTrue()
+            // What the page does as it finishes.
+            GatePageSession.keep(pendingUrl)
+            viewModel.onGatePageSignedIn("CF_Authorization=jwt")
+            advanceUntilIdle()
+
+            assertThat(viewModel.uiState.value.isValidated).isTrue()
+            // The page's provider session stays for the server's SSO, which follows.
+            coVerify(exactly = 1) { accountSwitcher.prepareForSignIn(pendingUrl, keepWebSession = true) }
+        }
+
+    @Test
+    fun `a bare Cloudflare Access challenge shows the server as where to sign in`() = runTest(testDispatcher) {
+        coEvery { serverRepository.headersForServer(pendingUrl) } returns null
+        coEvery { configRepository.resolveServer(any(), any()) } returns accessBlock(portalUrl = null)
+        val viewModel = createViewModel(addAccount = false)
+
+        viewModel.onUrlChanged(pendingUrl)
+        viewModel.validateAndConnect()
+        advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.gate?.portalHost).isEqualTo("b.example.com")
+        assertThat(viewModel.uiState.value.gate?.portalUrl).isEqualTo("$pendingUrl/api/config")
+    }
+
+    @Test
+    fun `a header that is not an Access credential still offers the Access sign-in`() = runTest(testDispatcher) {
+        coEvery { serverRepository.headersForServer(pendingUrl) } returns mapOf("X-Api-Key" to "k")
+        coEvery { configRepository.resolveServer(any(), any()) } returns accessBlock()
+        val viewModel = createViewModel(addAccount = false)
+
+        viewModel.onUrlChanged(pendingUrl)
+        viewModel.validateAndConnect()
+        advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.error).isNull()
+        assertThat(viewModel.uiState.value.gate?.portalUrl).isEqualTo("$pendingUrl/api/config")
+    }
+
+    /** The server's own sign-in never comes, so the provider session the page left must not stay. */
+    @Test
+    fun `a reconnect that fails after the page sign-in clears its provider session`() = runTest(testDispatcher) {
+        coEvery { serverRepository.headersForServer(pendingUrl) } returns null
+        coEvery { configRepository.resolveServer(any(), any()) } returns accessBlock()
+        val viewModel = createViewModel(addAccount = false)
+        viewModel.onUrlChanged(pendingUrl)
+        viewModel.validateAndConnect()
+        advanceUntilIdle()
+        var cleared = false
+        // What the page does as it finishes.
+        GatePageSession.keep(pendingUrl) { cleared = true }
+
+        viewModel.onGatePageSignedIn("CF_Authorization=jwt")
+        advanceUntilIdle()
+
+        assertThat(cleared).isTrue()
+        assertThat(GatePageSession.take(pendingUrl)).isFalse()
+    }
+
+    /** A service token the gateway refuses is fixed in the headers, as before page sign-in existed. */
+    @Test
+    fun `Cloudflare Access refusing gateway headers stays an error about them`() = runTest(testDispatcher) {
+        coEvery { serverRepository.headersForServer(pendingUrl) } returns liveHeaders
+        coEvery { configRepository.resolveServer(any(), any()) } returns accessBlock()
+        val viewModel = createViewModel(addAccount = false)
+
+        viewModel.onUrlChanged(pendingUrl)
+        viewModel.validateAndConnect()
+        advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.gate).isNull()
+        assertThat(viewModel.uiState.value.error).isEqualTo(ServerUrlError.AccessGateway)
     }
 
     @Test

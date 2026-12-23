@@ -179,6 +179,8 @@
     <string name="end_after_tools_description">Nach Abschluss der Tool-Ausführung stoppen</string>
     <string name="label_hide_sequential_outputs">Sequenzielle Ausgaben ausblenden</string>
     <string name="hide_sequential_description">Zwischenliegende Tool-Ausgaben ausblenden</string>
+    <string name="label_text_only_model">Nur-Text-Modell</string>
+    <string name="text_only_model_description">Aktiviere dies, wenn das Modell dieses Agenten keine Bilder lesen kann. Es erhält statt jedes Bildes einen kurzen Hinweis, während andere Agenten in einer Kette oder Übergabe das Bild weiterhin sehen.</string>
     <string name="label_recursion_limit">Rekursionslimit</string>
     <string name="recursion_limit_description">Maximale Anzahl rekursiver Tool-Aufrufe</string>
 
@@ -208,10 +210,9 @@
 
     <!-- Chain (sequential multi-agent) -->
     <string name="chain_agents_count">Ketten-Agenten (%1$d)</string>
-    <string name="chain_description">Agenten, die nach diesem in Reihenfolge ausgeführt werden. Limit ist %1$d.</string>
-    <string name="no_chain_agents">Keine Ketten-Agenten konfiguriert.</string>
-    <string name="add_chain_agent">Ketten-Agent hinzufügen</string>
-    <string name="chain_full">Maximale Anzahl an Ketten-Agenten erreicht.</string>
+    <string name="chain_deprecated">Agentenketten sind veraltet. Bestehende Ketten funktionieren weiterhin.</string>
+    <string name="chain_migrate">Verwende für neue Abläufe Subagenten oder Übergaben. Entferne diese Kette vor der Umstellung.</string>
+    <string name="remove_chain">Kette entfernen</string>
     <!-- Handoffs (graph edges) -->
     <string name="handoff_edges_count">Übergabe-Kanten (%1$d)</string>
     <string name="handoff_edges_description">Graph-Routing-Kanten für dynamische Multi-Agent-Übergabe.</string>

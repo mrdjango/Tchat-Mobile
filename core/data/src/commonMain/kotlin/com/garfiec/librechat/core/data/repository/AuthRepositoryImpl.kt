@@ -418,9 +418,11 @@ class AuthRepositoryImpl(
         }
     }
 
-    override suspend fun revokeActiveSession() {
+    override suspend fun revokeActiveSession(latchExpiryReport: Boolean) {
         accountRegistry.awaitReady()
-        apiCallCatching({ serverSessionRevoker.revoke(switchGate.captureSnapshot()) }) {
+        val snapshot = switchGate.captureSnapshot()
+        if (latchExpiryReport) tokenManager.beginSignOut(snapshot.accountId)
+        apiCallCatching({ serverSessionRevoker.revoke(snapshot) }) {
             Logger.w(it) { "Server-side revocation failed for the active account" }
         }
     }
@@ -526,7 +528,9 @@ class AuthRepositoryImpl(
         confirmPassword: String,
     ): Result<Unit> {
         return safeApiCall {
-            authApi.resetPassword(userId, token, password, confirmPassword)
+            withAuthIdentity(accountSwitcher.pendingAdd) {
+                authApi.resetPassword(userId, token, password, confirmPassword)
+            }
         }
     }
 }

@@ -12,7 +12,6 @@ import com.garfiec.librechat.core.model.SkillSummary
 import com.garfiec.librechat.core.model.permissions.Permission
 import com.garfiec.librechat.core.model.permissions.PermissionType
 import com.garfiec.librechat.core.model.permissions.hasAccessOrPermissive
-import com.garfiec.librechat.feature.agents.viewmodel.AGENT_CHAIN_MAX
 import com.garfiec.librechat.feature.agents.viewmodel.AGENT_MAX_SUBAGENTS
 import com.garfiec.librechat.feature.agents.viewmodel.AgentEditorStateHandle
 import com.garfiec.librechat.feature.agents.viewmodel.AgentInferenceEndpoint
@@ -66,11 +65,14 @@ class AgentCapabilitiesDelegate(
                 val updates = BackendVersion.supportsFeature(detected, "0.8.8", "2026-09-29")
                 // ThinkingLevel.xhigh: the same gate as ChatViewModel's; see VERSION_GATES.md.
                 val xhigh = BackendVersion.supportsFeature(detected, "0.8.9", "2026-11-17")
+                // text_only: see VERSION_GATES.md.
+                val textOnly = BackendVersion.supportsFeature(detected, "0.8.10-rc1", "2026-11-27")
                 stateHandle.update {
                     copy(
                         agentFileRemovalDeletes = deletes,
                         isThinkingDisplayUpdatesAvailable = updates,
                         isThinkingLevelXhighAvailable = xhigh,
+                        isTextOnlyAvailable = textOnly,
                     )
                 }
             }
@@ -143,9 +145,8 @@ class AgentCapabilitiesDelegate(
                 val agentsCapabilities = configs["agents"]?.capabilities ?: emptyList()
                 // If capabilities list is non-empty, check for the capability.
                 // If empty (no config loaded yet), default to available for known-default
-                // capabilities (execute_code) and unavailable for opt-in ones (chain).
+                // capabilities (execute_code).
                 val codeAvailable = agentsCapabilities.isEmpty() || ToolConstants.EXECUTE_CODE in agentsCapabilities
-                val chainAvailable = "chain" in agentsCapabilities
                 // Web gates the generic plugin list on the `tools` capability and the ask tool on
                 // its OWN capability (catalog.ts buildCatalog); both fail-open on empty here per
                 // the sibling gates above. Offering a row the capability forbids saves an agent
@@ -163,7 +164,6 @@ class AgentCapabilitiesDelegate(
                         // Opt-in upstream (not a default capability) and fail-closed on web.
                         isCodeBackgroundAvailable = RUN_IN_BACKGROUND in agentsCapabilities,
                         statefulCodeConfig = configs["agents"]?.statefulCodeSessions,
-                        isChainAvailable = chainAvailable,
                         isGenericToolsAvailable = genericToolsAvailable,
                         isAskUserQuestionAvailable = askAvailable,
                     )
@@ -394,16 +394,8 @@ class AgentCapabilitiesDelegate(
 
     // --- Chain (sequential multi-agent) ---
 
-    fun addChainAgent(agentId: String) {
-        val current = stateHandle.state.chainAgentIds
-        // Upstream caps the chain at 10 agents.
-        if (agentId !in current && current.size < AGENT_CHAIN_MAX) {
-            stateHandle.update { copy(chainAgentIds = current + agentId) }
-        }
-    }
-
-    fun removeChainAgent(agentId: String) {
-        stateHandle.update { copy(chainAgentIds = chainAgentIds - agentId) }
+    fun clearChain() {
+        stateHandle.update { copy(chainAgentIds = emptyList()) }
     }
 
     // --- Handoffs (graph edges) ---

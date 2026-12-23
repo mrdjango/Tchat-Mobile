@@ -32,6 +32,12 @@
     <string name="register_error_password_too_short">Пароль должен содержать не менее %1$d символов.</string>
     <string name="register_error_password_mismatch">Пароли не совпадают.</string>
     <string name="register_error_email_taken">Аккаунт с этим адресом уже существует. Войдите в него.</string>
+    <string name="register_error_failed">Не удалось зарегистрироваться.</string>
+    <string name="forgot_error_missing_email">Введите эл. почту.</string>
+    <string name="forgot_error_failed">Не удалось отправить письмо для сброса. Проверьте подключение и повторите попытку.</string>
+    <string name="reset_error_missing_password">Введите новый пароль.</string>
+    <string name="reset_error_invalid_link">Эта ссылка для сброса недействительна. Запросите новую.</string>
+    <string name="reset_error_failed">Не удалось сбросить пароль. Возможно, срок действия ссылки истёк.</string>
     <string name="confirm_password_label">Подтвердите пароль</string>
     <string name="sign_up">Зарегистрироваться</string>
     <string name="have_account_sign_in">Уже есть аккаунт? Войти</string>
@@ -43,6 +49,8 @@
     <string name="send_reset_link">Отправить ссылку для сброса</string>
     <string name="check_your_email">Проверьте почту</string>
     <string name="reset_link_sent">Мы отправили ссылку для сброса пароля на %1$s</string>
+    <string name="reset_link_label">Ссылка для сброса</string>
+    <string name="reset_link_paste_hint">Скопируйте ссылку из письма и вставьте её сюда, чтобы задать новый пароль в приложении.</string>
     <string name="reset_password_unavailable">Отправка почты не настроена. Чтобы сбросить пароль, обратитесь к администратору.</string>
     <string name="back_to_sign_in">Назад к входу</string>
 
@@ -90,6 +98,9 @@
 
     <!-- Custom server headers (issue #287) -->
     <string name="server_headers_advanced">Дополнительно</string>
+    <string name="openid_decline">Я не принимаю</string>
+    <string name="openid_consent_title">Прежде чем перейти к %1$s</string>
+    <string name="openid_consent_body">Ознакомьтесь с правилами этого сайта.</string>
     <!-- SSO (in-app WebView) -->
     <string name="sso_risk_title">Войти во встроенном браузере?</string>
     <string name="sso_risk_body">Некоторые провайдеры, включая Google, официально этого не поддерживают и могут заблокировать вход в любой момент. Используйте на свой страх и риск.</string>
@@ -183,6 +194,10 @@
     <string name="server_url_error_unreachable">Не удалось связаться с сервером. Проверьте URL и подключение.</string>
     <string name="server_url_error_timeout">Время ожидания подключения истекло. Проверьте URL и повторите попытку.</string>
     <string name="server_url_error_tls">Сертификат безопасности этого сервера отклонён: это устройство ему не доверяет, срок его действия истёк или он выдан для другого адреса. Если сервер использует частный центр сертификации, установите сертификат этого центра на это устройство.</string>
+    <string name="server_url_error_tls_untrusted">Сертификат безопасности этого сервера выдан центром, которому это устройство не доверяет. Если это ваш сервер, проверьте его сертификат, чтобы доверять ему в этом приложении.</string>
+    <string name="server_url_error_tls_expired">Срок действия сертификата безопасности этого сервера истёк. Владелец сервера должен обновить его, прежде чем вы сможете подключиться.</string>
+    <string name="server_url_error_tls_not_yet_valid">Сертификат безопасности этого сервера ещё не действителен. Проверьте, правильно ли установлены дата и время на устройстве.</string>
+    <string name="server_url_error_tls_wrong_host">Сертификат безопасности этого сервера выдан для другого адреса. Проверьте введённый адрес.</string>
     <string name="server_url_error_cleartext">iOS требует https:// для этого адреса. Используйте https либо локальный IP-адрес или имя .local сервера.</string>
     <string name="server_url_error_access_gateway">Шлюз доступа вашего сервера отклонил этот запрос. Проверьте заголовки шлюза в разделе «Дополнительно».</string>
     <string name="server_url_error_not_librechat">Похоже, это не сервер LibreChat</string>
@@ -190,4 +205,7 @@
     <string name="server_url_error_redirect_loop">Этот адрес перенаправляет слишком много раз.</string>
     <string name="server_url_error_add_account_failed">Не удалось начать добавление аккаунта. Повторите попытку.</string>
     <string name="server_url_error_generic">Не удалось подключиться к серверу</string>
+    <string name="server_url_connect_instead">Подключиться к %1$s</string>
+    <string name="server_url_error_tls_authority_changed">Теперь за этот сервер ручается другой центр сертификации. Так делают рабочие сети и приложения безопасности, чтобы проверять трафик. Если вы этого здесь не ожидаете, не подключайтесь.</string>
+    <string name="server_url_error_tls_identity_changed">Сертификат этого сервера не тот, которому вы доверяли. Если вы его не меняли, кто-то может перехватывать это подключение: не входите.</string>
 </resources>

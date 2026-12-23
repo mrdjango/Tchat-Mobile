@@ -20,12 +20,14 @@ import com.garfiec.librechat.core.model.auth.AuthCookies
  *  only the side that owns both can guarantee that. A sign-in starts from an empty jar: the
  *  provider's own session cookie makes the round-trip re-select an identity the user never chose,
  *  and clearing it is the only way to guarantee the account chooser is reached. The exception is
- *  [keepProviderSession], set only to re-authenticate the account whose session ended: the server's
- *  cookies are expired and the provider's kept, so the provider can skip its login form. iOS
- *  always starts empty, by construction, from its non-persistent store. [signedIn] is whether the
+ *  [keepProviderSession], set to re-authenticate the account whose session ended, or to take the
+ *  session a gate page sign-in on this server just left ([GatePageSession]): the server's cookies
+ *  are expired and the provider's kept, so the provider can skip its login form. iOS starts from a
+ *  fresh non-persistent store, or the gate page's store it took. [signedIn] is whether the
  *  captured token completed a sign-in; Android wipes the jar when the view goes without one.
  *
- *  Exactly one of [onTokenCapture], [onOAuthError] or [onCaptureFail] fires per round-trip.
+ *  Exactly one of [onTokenCapture], [onOAuthError], [onCaptureFail] or [onGatewayBlock] fires
+ *  per round-trip.
  *  [onCaptureFail] is the primary failure signal — since upstream dropped `failureMessage`, a
  *  rejected callback is a bare redirect carrying no `error` parameter at all. */
 @Composable
@@ -37,5 +39,6 @@ expect fun SsoWebView(
     onTokenCapture: (AuthCookies) -> Unit,
     onOAuthError: (String?) -> Unit,
     onCaptureFail: () -> Unit,
+    onGatewayBlock: () -> Unit,
     modifier: Modifier = Modifier,
 )

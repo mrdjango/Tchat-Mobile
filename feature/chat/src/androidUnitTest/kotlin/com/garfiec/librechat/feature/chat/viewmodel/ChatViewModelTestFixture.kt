@@ -9,6 +9,7 @@ import com.garfiec.librechat.core.common.network.ConnectivityObserver
 import com.garfiec.librechat.core.common.result.Result
 import com.garfiec.librechat.core.data.datastore.AppPreferences
 import com.garfiec.librechat.core.data.datastore.CodeWorkspacePreferenceStore
+import com.garfiec.librechat.core.data.datastore.ComposerToolPinsStore
 import com.garfiec.librechat.core.data.datastore.ConversationWebSearchStore
 import com.garfiec.librechat.core.data.datastore.PreferenceStore
 import com.garfiec.librechat.core.data.datastore.ServerDataStore
@@ -24,7 +25,9 @@ import com.garfiec.librechat.core.data.repository.ConfigRepository
 import com.garfiec.librechat.core.data.repository.ConversationRepository
 import com.garfiec.librechat.core.data.repository.DraftRepository
 import com.garfiec.librechat.core.data.repository.EndpointTokenRepository
+import com.garfiec.librechat.core.data.repository.EventWatchRepository
 import com.garfiec.librechat.core.data.repository.FavoritesRepository
+import com.garfiec.librechat.core.data.repository.FileExclusionRepository
 import com.garfiec.librechat.core.data.repository.FileRepository
 import com.garfiec.librechat.core.data.repository.KeyRepository
 import com.garfiec.librechat.core.data.repository.McpRepository
@@ -40,6 +43,7 @@ import com.garfiec.librechat.core.data.repository.ResumePinStore
 import com.garfiec.librechat.core.data.repository.RoleRepository
 import com.garfiec.librechat.core.data.repository.SavedCodeDecision
 import com.garfiec.librechat.core.data.repository.ShareRepository
+import com.garfiec.librechat.core.data.repository.SideChatRepository
 import com.garfiec.librechat.core.data.repository.SkillsRepository
 import com.garfiec.librechat.core.data.repository.TagRepository
 import com.garfiec.librechat.core.data.repository.TchatModelCatalogRepository
@@ -51,6 +55,7 @@ import com.garfiec.librechat.core.data.util.PermissionGate
 import com.garfiec.librechat.core.model.ToolAuthResult
 import com.garfiec.librechat.core.model.User
 import com.garfiec.librechat.core.model.code.CodeEnvironmentStatus
+import com.garfiec.librechat.core.model.events.EventWatch
 import com.garfiec.librechat.core.model.preferences.ChatFontSize
 import com.garfiec.librechat.core.model.preferences.ChatHeaderAlignment
 import com.garfiec.librechat.core.model.preferences.ChatHeaderContent
@@ -66,6 +71,8 @@ import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
@@ -148,6 +155,7 @@ internal class ChatViewModelTestFixture {
             from: List<com.garfiec.librechat.core.model.code.CodeWorkspaceSelection>,
             to: List<com.garfiec.librechat.core.model.code.CodeWorkspaceSelection>,
         ): CodeDecisionMove = CodeDecisionMove.Failed(unknownOutcome = false)
+        override suspend fun setApprovalMode(conversationId: String, mode: String): Result<Unit> = Result.Success(Unit)
     }
     val codeWorkspacePreferenceStore = mockk<CodeWorkspacePreferenceStore>(relaxed = true).also {
         coEvery { it.snapshot() } returns emptyMap()
@@ -162,8 +170,19 @@ internal class ChatViewModelTestFixture {
         override fun invalidate() = Unit
     }
 
+    /** Agent event watches: none known, and nothing is asked unless the gate opens. */
+    var eventWatchRepository: EventWatchRepository = object : EventWatchRepository {
+        override val watches = MutableStateFlow<Map<String, List<EventWatch>>>(emptyMap())
+        override suspend fun refresh(conversationId: String): Result<List<EventWatch>> = Result.Success(emptyList())
+        override suspend fun stop(conversationId: String, watchId: String): Result<Unit> = Result.Success(Unit)
+    }
+
+    var fileExclusionRepository: FileExclusionRepository = mockk(relaxed = true)
+
     /** Run Code: no stored runs, and a run answers nothing unless a test says so. */
     var codeRunRepository: CodeRunRepository = mockk(relaxed = true)
+
+    var sideChatRepository: SideChatRepository = mockk(relaxed = true)
 
     /** Shared by every ViewModel this fixture builds, like the app's single, so its cache carries over. */
     private var webSearchReadiness: WebSearchReadinessRepository? = null
@@ -184,6 +203,7 @@ internal class ChatViewModelTestFixture {
     val serverDataStore = mockk<ServerDataStore>(relaxed = true)
     val settingsDataStore = mockk<SettingsDataStore>(relaxed = true)
     val preferenceStore = mockk<PreferenceStore>(relaxed = true)
+    val composerToolPinsStore = mockk<ComposerToolPinsStore>(relaxed = true)
     val platformDelegateFactory = mockk<PlatformDelegateFactory>(relaxed = true)
     val serverFileSelectionHandoff = mockk<ServerFileSelectionHandoff>(relaxed = true)
 
@@ -201,6 +221,9 @@ internal class ChatViewModelTestFixture {
     val tchatSettingsStore = mockk<TchatSettingsStore>(relaxed = true) {
         every { imageGenSelection } returns MutableStateFlow(null)
     }
+
+    /** The user's settings-line pins for the server in use, as `ComposerToolPinsStore` reads them. */
+    val toolPins = MutableStateFlow<Map<String, Boolean>>(emptyMap())
 
     /** Driven by hand where a test needs a prompt mutation to reach a retained ViewModel. */
     val promptRevision = MutableStateFlow(0L)
@@ -266,6 +289,7 @@ internal class ChatViewModelTestFixture {
         every { preferenceStore.observe(AppPreferences.SiteIcons) } returns MutableStateFlow(null)
         every { preferenceStore.observe(AppPreferences.PreferLastUsedModel) } returns MutableStateFlow(false)
         every { preferenceStore.observe(AppPreferences.CollapseLongUserMessages) } returns MutableStateFlow(true)
+        every { composerToolPinsStore.observe() } returns toolPins
         every { preferenceStore.initial(AppPreferences.SiteIcons) } returns null
         every { preferenceStore.observe(AppPreferences.WebSearchFirst) } returns webSearchFirst
         coEvery { conversationWebSearchStore.get(any()) } returns null
@@ -331,7 +355,10 @@ internal class ChatViewModelTestFixture {
         codeEnvironmentRepository = codeEnvironmentRepository,
         codeWorkspacePreferenceStore = codeWorkspacePreferenceStore,
         pullRequestRepository = pullRequestRepository,
+        eventWatchRepository = eventWatchRepository,
+        fileExclusionRepository = fileExclusionRepository,
         codeRunRepository = codeRunRepository,
+        sideChatRepository = sideChatRepository,
         permissionGate = permissionGate,
         connectivityObserver = connectivityObserver,
         serverDataStore = serverDataStore,
@@ -344,7 +371,9 @@ internal class ChatViewModelTestFixture {
         promptInsertionHandoff = promptInsertionHandoff,
         siteIconPromptSession = siteIconPromptSession,
         preferenceStore = preferenceStore,
+        composerToolPinsStore = composerToolPinsStore,
         activeAccountProvider = activeAccountProvider,
+        applicationScope = CoroutineScope(SupervisorJob() + defaultDispatcher),
         clock = clock,
     )
 }

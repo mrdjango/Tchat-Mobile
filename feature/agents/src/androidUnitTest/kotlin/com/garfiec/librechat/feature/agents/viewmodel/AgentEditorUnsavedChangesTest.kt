@@ -224,6 +224,21 @@ class AgentEditorUnsavedChangesTest {
         assertThat(loaded().copy(fileSearchEnabled = true).hasUnsavedChanges()).isTrue()
     }
 
+    @Test
+    fun `removing the chain is an edit and the update clears agent_ids`() = runTest(dispatcher) {
+        // setUp's endpoint config lists no `chain` capability, as on a default 0.8.9 server.
+        coEvery { agentRepository.getAgentForEditing(agent.id) } returns Result.Success(agent.copy(agentIds = listOf("x")))
+        val viewModel = editor()
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.chainAgentIds).containsExactly("x")
+
+        viewModel.clearChain()
+        advanceUntilIdle()
+
+        assertThat(viewModel.hasUnsavedChanges.value).isTrue()
+        assertThat(viewModel.uiState.value.toUpdateAgentRequest().agentIds).isEqualTo(emptyList<String>())
+    }
+
     /** A save navigates when it lands; leaving first would let it pop the screen behind this one. */
     @Test
     fun `back is held while a save is in flight`() = runTest(dispatcher) {
@@ -241,5 +256,28 @@ class AgentEditorUnsavedChangesTest {
 
         assertThat(viewModel.uiState.value.showDiscardConfirm).isFalse()
         assertThat(events).isEmpty()
+    }
+
+    @Test
+    fun `text-only round-trips and turning it off sends false`() {
+        val loaded = AgentEditorUiState(isEditMode = true, agentId = agent.id, isTextOnlyAvailable = true)
+            .applyAgentData(agent.copy(textOnly = true))
+        assertThat(loaded.capabilities.textOnly).isTrue()
+        assertThat(loaded.toUpdateAgentRequest().textOnly).isTrue()
+
+        val off = loaded.copy(capabilities = loaded.capabilities.copy(textOnly = false))
+
+        assertThat(off.toUpdateAgentRequest().textOnly).isFalse()
+        assertThat(off.hasUnsavedChanges()).isTrue()
+    }
+
+    /** Omitted, the update route keeps the stored value; a server before the switch never sees the key. */
+    @Test
+    fun `text-only is left out where the switch is not offered`() {
+        val loaded = AgentEditorUiState(isEditMode = true, agentId = agent.id, isTextOnlyAvailable = false)
+            .applyAgentData(agent.copy(textOnly = true))
+
+        assertThat(loaded.toUpdateAgentRequest().textOnly).isNull()
+        assertThat(loaded.toCreateAgentRequest().textOnly).isNull()
     }
 }

@@ -8,6 +8,8 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.garfiec.librechat.core.brand.TchatBrand
 import com.garfiec.librechat.feature.auth.diagnostics.DiagnosticLogLink
+import com.garfiec.librechat.feature.auth.navigation.GateReturn
+import com.garfiec.librechat.feature.auth.viewmodel.CertificateTrust
 import com.garfiec.librechat.feature.auth.viewmodel.ServerUrlViewModel
 import org.koin.compose.viewmodel.koinViewModel
 
@@ -18,9 +20,12 @@ fun ServerUrlScreen(
     onBack: (() -> Unit)? = null,
     /** Opens the switcher on the other signed-in accounts; null hides it. */
     onUseAnotherAccount: (() -> Unit)? = null,
+    /** A sign-in screen's return here after the access gateway refused it; connects again. */
+    gateReturn: GateReturn? = null,
     viewModel: ServerUrlViewModel = koinViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    gateReturn?.OnReturn(viewModel::reconnectForGate)
     val currentOnServerValidated by rememberUpdatedState(onServerValidate)
 
     LaunchedEffect(uiState.isValidated) {
@@ -45,6 +50,14 @@ fun ServerUrlScreen(
             onAddHeader = viewModel::addHeaderRow,
             onRemoveHeader = viewModel::removeHeaderRow,
             onSelectKnownServer = viewModel::connectTo,
+            // Keeps the typed headers: the certificate names the same server under another name.
+            onConnectInstead = { url ->
+                viewModel.onUrlChanged(url)
+                viewModel.validateAndConnect()
+            },
+            onTrustCertificate = { choice -> viewModel.trustAndConnect(CertificateTrust.Presented(choice)) },
+            onCertificateFile = { bytes -> viewModel.trustAndConnect(CertificateTrust.File(bytes)) },
+            onAcceptCertificateChange = { viewModel.trustAndConnect(CertificateTrust.AcceptChange) },
             onGateClientIdChange = viewModel::onGateClientIdChanged,
             onSignInToGate = viewModel::signInToGate,
             onOpenGatePage = viewModel::openGatePage,
@@ -62,6 +75,7 @@ fun ServerUrlScreen(
                 serverUrl = gate.serverUrl,
                 onSignInComplete = viewModel::onGatePageSignedIn,
                 onClose = viewModel::dismissGatePage,
+                keepProviderSession = true,
             )
         },
     )

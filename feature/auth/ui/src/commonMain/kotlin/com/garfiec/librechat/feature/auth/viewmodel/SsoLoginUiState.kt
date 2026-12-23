@@ -15,6 +15,9 @@ sealed interface SsoLoginError {
     /** The round-trip finished but no `refreshToken` cookie appeared. The primary failure signal. */
     data object CaptureFailed : SsoLoginError
 
+    /** The server's access gateway refused the browser round-trip. */
+    data object GatewayBlocked : SsoLoginError
+
     /** Token-exchange failure. [message] is already screened by `Throwable.toSafeError`. */
     data class Exchange(val message: String?) : SsoLoginError
 
@@ -30,4 +33,6 @@ data class SsoLoginUiState(
     val isLoading: Boolean = false,
     val error: SsoLoginError? = null,
     val isLoggedIn: Boolean = false,
+    /** The access gateway refused the request: the screen goes back to the server screen's gate sign-in. */
+    val gateBlocked: Boolean = false,
 )

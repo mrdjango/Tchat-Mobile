@@ -124,4 +124,6 @@ class ChatScreenSlots(
     ) -> Unit,
     val composer: @Composable (ChatComposerParams) -> Unit,
     val topBar: @Composable (ChatTopBarParams) -> Unit,
+    /** The low-balance chip above the composer; draws nothing when the balance is fine or untracked. */
+    val lowBalanceNotice: @Composable (Modifier) -> Unit = {},
 )

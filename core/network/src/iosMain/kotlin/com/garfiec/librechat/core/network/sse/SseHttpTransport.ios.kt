@@ -9,12 +9,16 @@ import com.garfiec.librechat.core.network.client.BearerResult
 import com.garfiec.librechat.core.network.client.GateCredential
 import com.garfiec.librechat.core.network.client.GateCredentialProvider
 import com.garfiec.librechat.core.network.client.LibreChatHttpClient
+import com.garfiec.librechat.core.network.client.ServerTrustStore
 import com.garfiec.librechat.core.network.client.SwitchGate
 import com.garfiec.librechat.core.network.client.TokenManager
+import com.garfiec.librechat.core.network.client.encoded
 import com.garfiec.librechat.core.network.client.refreshBearerFor
 import com.garfiec.librechat.core.network.client.sseCustomHeaderLines
+import com.garfiec.librechat.core.network.client.toNSData
 import com.garfiec.librechat.core.network.sse.nwparams.librechat_make_default_tcp_parameters
 import com.garfiec.librechat.core.network.sse.nwparams.librechat_make_default_tls_tcp_parameters
+import com.garfiec.librechat.core.network.sse.nwparams.librechat_make_tls_tcp_parameters_with_anchors
 import com.garfiec.librechat.core.network.sse.nwparams.librechat_nw_connection_receive
 import io.ktor.http.Url
 import kotlinx.cinterop.BetaInteropApi
@@ -98,14 +102,14 @@ import platform.posix.size_tVar
 //   own server" app where users may run LibreChat on local IPs.
 // - No automatic system proxy detection. If we ever need it, we'll
 //   read the system proxy config manually.
-// - Cert pinning, when added later, must be wired up here separately
-//   from the NSURLSessionDelegate-based approach used by the Darwin
-//   engine.
+// - Certificates trusted in the app are applied here separately from the
+//   Darwin engine's challenge handler (see the parameters below).
 @OptIn(ExperimentalForeignApi::class, BetaInteropApi::class)
 actual class SseHttpTransport(
     private val tokenManager: TokenManager,
     private val switchGate: SwitchGate,
     private val gateCredentials: GateCredentialProvider,
+    private val trustStore: ServerTrustStore,
 ) {
 
     actual fun stream(streamPath: String, resume: Boolean): Flow<ByteArray> = flow {
@@ -142,7 +146,7 @@ actual class SseHttpTransport(
                             tokenManager.emitSessionExpired(snapshot.accountId)
                             throw e
                         }
-                        BearerResult.Transient -> {
+                        BearerResult.Transient, BearerResult.CheckUnavailable -> {
                             // Recoverable refresh failure — surface the stream error without tearing
                             // down the session; a fresh stream attempt can recover.
                             Logger.w("SSE-iOS") { "token refresh transient — not logging out" }
@@ -236,8 +240,15 @@ actual class SseHttpTransport(
         // no Kotlin code in the middle. That shim lives in
         // `src/iosMain/cinterop/nwparams_defaults.def` and exposes
         // `librechat_make_default_tls_tcp_parameters` and `librechat_make_default_tcp_parameters`.
+        val trusted = if (secure) trustStore.forEndpoint(host, port.toInt()).map { it.encoded().toNSData() } else emptyList()
         val parameters: nw_parameters_t =
-            (if (secure) librechat_make_default_tls_tcp_parameters() else librechat_make_default_tcp_parameters())
+            (
+                when {
+                    !secure -> librechat_make_default_tcp_parameters()
+                    trusted.isNotEmpty() -> librechat_make_tls_tcp_parameters_with_anchors(trusted)
+                    else -> librechat_make_default_tls_tcp_parameters()
+                }
+                )
                 ?: run {
                     close(SseStreamException("nw_parameters_create_secure_tcp returned null"))
                     return@callbackFlow
@@ -300,17 +311,16 @@ actual class SseHttpTransport(
                                     // Must stay above the status check: a rejection is a non-2xx, so
                                     // below it the challenge is lost and it becomes a bare 302 that
                                     // SseClient retries five times before blaming the network.
-                                    // Parser headers are lower-cased.
-                                    if (AccessGatewaySignal.isGatewayChallenge(event.headers["www-authenticate"])) {
-                                        handleError(AccessGatewayException())
-                                        return@librechat_nw_connection_receive
-                                    }
-                                    AccessGatewaySignal.forwardAuthRejection(
+                                    // Parser headers are lower-cased, and repeated lines folded into one.
+                                    AccessGatewaySignal.rejection(
                                         status = event.statusCode,
+                                        wwwAuthenticate = listOfNotNull(event.headers["www-authenticate"]),
                                         location = event.headers["location"],
                                         requestUrl = Url(fullUrl),
                                     )?.let {
-                                        handleError(AccessGatewayException(portalUrl = it.portalUrl))
+                                        handleError(
+                                            AccessGatewayException(portalUrl = it.portalUrl, signInAtServer = it.signInAtServer),
+                                        )
                                         return@librechat_nw_connection_receive
                                     }
                                     if (event.statusCode !in SUCCESS_LOW..SUCCESS_HIGH) {

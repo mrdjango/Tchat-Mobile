@@ -32,6 +32,12 @@
     <string name="register_error_password_too_short">パスワードは %1$d 文字以上にしてください。</string>
     <string name="register_error_password_mismatch">パスワードが一致しません。</string>
     <string name="register_error_email_taken">このメールアドレスのアカウントは既に存在します。サインインしてください。</string>
+    <string name="register_error_failed">登録できませんでした。</string>
+    <string name="forgot_error_missing_email">メールアドレスを入力してください。</string>
+    <string name="forgot_error_failed">リセット用のメールを送信できませんでした。接続を確認してもう一度お試しください。</string>
+    <string name="reset_error_missing_password">新しいパスワードを入力してください。</string>
+    <string name="reset_error_invalid_link">このリセットリンクは無効です。新しいリンクをリクエストしてください。</string>
+    <string name="reset_error_failed">パスワードをリセットできませんでした。リンクの有効期限が切れている可能性があります。</string>
     <string name="confirm_password_label">パスワードの確認</string>
     <string name="sign_up">サインアップ</string>
     <string name="have_account_sign_in">すでにアカウントをお持ちですか？サインイン</string>
@@ -43,6 +49,8 @@
     <string name="send_reset_link">リセットリンクを送信</string>
     <string name="check_your_email">メールをご確認ください</string>
     <string name="reset_link_sent">%1$s にパスワードリセットリンクを送信しました</string>
+    <string name="reset_link_label">リセットリンク</string>
+    <string name="reset_link_paste_hint">メールのリンクをコピーしてここに貼り付けると、アプリで新しいパスワードを設定できます。</string>
     <string name="reset_password_unavailable">メール送信が設定されていません。パスワードをリセットするには管理者に連絡してください。</string>
     <string name="back_to_sign_in">サインインに戻る</string>
 
@@ -90,6 +98,9 @@
 
     <!-- Custom server headers (issue #287) -->
     <string name="server_headers_advanced">詳細設定</string>
+    <string name="openid_decline">同意しない</string>
+    <string name="openid_consent_title">%1$s に進む前に</string>
+    <string name="openid_consent_body">このサイトのポリシーを確認してください。</string>
     <!-- SSO (in-app WebView) -->
     <string name="sso_risk_title">アプリ内ブラウザーでサインインしますか？</string>
     <string name="sso_risk_body">Google を含む一部のプロバイダーは公式にはこれをサポートしておらず、いつでもブロックされる可能性があります。自己責任でご利用ください。</string>
@@ -180,6 +191,10 @@
     <string name="server_url_error_unreachable">サーバーに接続できませんでした。URL と接続状況を確認してください。</string>
     <string name="server_url_error_timeout">接続がタイムアウトしました。URL を確認して、もう一度お試しください。</string>
     <string name="server_url_error_tls">このサーバーのセキュリティ証明書は拒否されました。このデバイスで信頼されていないか、有効期限が切れているか、別のアドレス向けに発行されています。サーバーがプライベート認証局を使用している場合は、その認証局の証明書をこのデバイスにインストールしてください。</string>
+    <string name="server_url_error_tls_untrusted">このサーバーのセキュリティ証明書は、このデバイスが信頼していない機関によって発行されています。ご自身のサーバーであれば、証明書を確認してこのアプリで信頼してください。</string>
+    <string name="server_url_error_tls_expired">このサーバーのセキュリティ証明書は有効期限が切れています。接続するには、サーバーの管理者が証明書を更新する必要があります。</string>
+    <string name="server_url_error_tls_not_yet_valid">このサーバーのセキュリティ証明書はまだ有効になっていません。このデバイスの日付と時刻が正しいか確認してください。</string>
+    <string name="server_url_error_tls_wrong_host">このサーバーのセキュリティ証明書は別のアドレス用に発行されています。入力したアドレスを確認してください。</string>
     <string name="server_url_error_cleartext">このアドレスには iOS で https:// が必要です。https を使用するか、サーバーのローカル IP または .local 名を使用してください。</string>
     <string name="server_url_error_access_gateway">サーバーのアクセスゲートウェイがこのリクエストを拒否しました。詳細設定でゲートウェイのヘッダーを確認してください。</string>
     <string name="server_url_error_not_librechat">LibreChat サーバーではないようです</string>
@@ -187,4 +202,7 @@
     <string name="server_url_error_redirect_loop">このアドレスはリダイレクトが多すぎます。</string>
     <string name="server_url_error_add_account_failed">アカウントの追加を開始できませんでした。もう一度お試しください。</string>
     <string name="server_url_error_generic">サーバーに接続できませんでした</string>
+    <string name="server_url_connect_instead">代わりに %1$s に接続</string>
+    <string name="server_url_error_tls_authority_changed">現在、別の認証局がこのサーバーを保証しています。職場のネットワークやセキュリティアプリは通信を検査するためにこれを行います。ここで想定していない場合は接続しないでください。</string>
+    <string name="server_url_error_tls_identity_changed">このサーバーの証明書は、信頼したものではありません。自分で変更していない場合、この接続が傍受されている可能性があります。サインインしないでください。</string>
 </resources>

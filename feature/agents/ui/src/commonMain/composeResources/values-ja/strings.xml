@@ -179,6 +179,8 @@
     <string name="end_after_tools_description">ツールの実行完了後に停止します</string>
     <string name="label_hide_sequential_outputs">連続した出力を非表示</string>
     <string name="hide_sequential_description">中間的なツールの出力を非表示にします</string>
+    <string name="label_text_only_model">テキスト専用モデル</string>
+    <string name="text_only_model_description">このエージェントのモデルが画像を読み取れない場合にオンにします。画像ごとに短いメモが代わりに渡されます。チェーンや引き継ぎ先の他のエージェントには画像がそのまま表示されます。</string>
     <string name="label_recursion_limit">再帰の上限</string>
     <string name="recursion_limit_description">再帰的なツール呼び出しの最大回数</string>
 
@@ -208,10 +210,9 @@
 
     <!-- Chain (sequential multi-agent) -->
     <string name="chain_agents_count">チェーンエージェント（%1$d）</string>
-    <string name="chain_description">このエージェントの後に順番に実行されるエージェント。上限は %1$d です。</string>
-    <string name="no_chain_agents">チェーンエージェントが設定されていません。</string>
-    <string name="add_chain_agent">チェーンエージェントを追加</string>
-    <string name="chain_full">チェーンエージェントの最大数に達しました。</string>
+    <string name="chain_deprecated">エージェントチェーンは非推奨です。既存のチェーンは引き続き実行されます。</string>
+    <string name="chain_migrate">新しいオーケストレーションにはサブエージェントまたは引き継ぎを使用してください。移行する前にこのチェーンを削除してください。</string>
+    <string name="remove_chain">チェーンを削除</string>
     <!-- Handoffs (graph edges) -->
     <string name="handoff_edges_count">引き継ぎエッジ（%1$d）</string>
     <string name="handoff_edges_description">動的なマルチエージェント引き継ぎのためのグラフルーティングエッジ。</string>
