@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Tchat</string>
+    <string name="app_name" translatable="false">Tchat</string> <!-- TCHAT: brand, same in every language -->
 
     <!-- Label for the "Open with" entry. Shown in place of the app name, so it carries the name. -->
     <string name="open_with_add_to_chat">Add to Switchboard chat</string>
