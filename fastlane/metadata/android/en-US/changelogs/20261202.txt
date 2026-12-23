@@ -1,0 +1,8 @@
+- Manage server certificates and name why one was refused
+- Side chats in the demo, and a wheel or trackpad opens one
+- Name fixed-sampling models in the parameters sheet, show model ids under labels
+- Explain skipped MCP servers, name the reviewed run, mark subagent threads read-only
+- Offer a Recap chip in an empty side chat
+- Ask side questions about a chat without adding them to it
+- Close the LibreChat dev 0688779b sync's remaining gaps
+- And 42 more; see the release notes on GitHub.
