@@ -67,7 +67,10 @@ actual val chatPlatformModule: Module = module {
             codeEnvironmentRepository = get(),
             codeWorkspacePreferenceStore = get(),
             pullRequestRepository = get(),
+            eventWatchRepository = get(),
+            fileExclusionRepository = get(),
             codeRunRepository = get(),
+            sideChatRepository = get(),
             permissionGate = get(),
             connectivityObserver = get(),
             activeAccountProvider = get(),
@@ -83,8 +86,11 @@ actual val chatPlatformModule: Module = module {
             tchatModelCatalogRepository = get(), // TCHAT
             tchatSettingsStore = get(), // TCHAT
             preferenceStore = get(),
+            composerToolPinsStore = get(),
             resumePinStore = get(),
+            applicationScope = get(KoinQualifiers.ApplicationScope),
             replyWatchScheduler = get(),
+            liveReplies = get(),
         )
     }
 }

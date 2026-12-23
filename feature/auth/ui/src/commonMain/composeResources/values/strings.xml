@@ -32,6 +32,12 @@
     <string name="register_error_password_too_short">Password must be at least %1$d characters.</string>
     <string name="register_error_password_mismatch">Passwords don't match.</string>
     <string name="register_error_email_taken">An account with this email already exists. Sign in instead.</string>
+    <string name="register_error_failed">Registration failed.</string>
+    <string name="forgot_error_missing_email">Enter your email.</string>
+    <string name="forgot_error_failed">Couldn't send the reset email. Check your connection and try again.</string>
+    <string name="reset_error_missing_password">Enter a new password.</string>
+    <string name="reset_error_invalid_link">This reset link isn't valid. Request a new one.</string>
+    <string name="reset_error_failed">Couldn't reset your password. The link may have expired.</string>
     <string name="confirm_password_label">Confirm password</string>
     <string name="sign_up">Sign up</string>
     <string name="have_account_sign_in">Already have an account? Sign in</string>
@@ -43,6 +49,8 @@
     <string name="send_reset_link">Send reset link</string>
     <string name="check_your_email">Check your email</string>
     <string name="reset_link_sent">We've sent a password reset link to %1$s</string>
+    <string name="reset_link_label">Reset link</string>
+    <string name="reset_link_paste_hint">Copy the link from the email and paste it here to set your new password in the app.</string>
     <string name="reset_password_unavailable">Email delivery is not configured. Contact your administrator to reset your password.</string>
     <string name="back_to_sign_in">Back to sign in</string>
 
@@ -91,6 +99,9 @@
     <!-- Custom server headers (issue #287) -->
     <string name="server_headers_advanced">Advanced</string>
     <!-- SSO (in-app WebView) -->
+    <string name="openid_decline">I do not accept</string>
+    <string name="openid_consent_title">Before you continue to %1$s</string>
+    <string name="openid_consent_body">Review this site’s policies.</string>
     <string name="sso_risk_title">Sign in with an in-app browser?</string>
     <string name="sso_risk_body">Some providers, including Google, do not officially support this and may block it at any time. Use at your own risk.</string>
     <string name="sso_sign_in_failed">Sign-in failed. Please try again.</string>
@@ -185,6 +196,10 @@
     <string name="server_url_error_unreachable">Could not reach the server. Check the URL and your connection.</string>
     <string name="server_url_error_timeout">Connection timed out. Check the URL and try again.</string>
     <string name="server_url_error_tls">This server's security certificate was rejected: it isn't trusted by this device, has expired, or was issued for a different address. If the server uses a private certificate authority, install that authority's certificate on this device.</string>
+    <string name="server_url_error_tls_untrusted">This server's security certificate was issued by an authority this device doesn't trust. If it's your server, review its certificate to trust it in this app.</string>
+    <string name="server_url_error_tls_expired">This server's security certificate has expired. The server's owner needs to renew it before you can connect.</string>
+    <string name="server_url_error_tls_not_yet_valid">This server's security certificate isn't valid yet. Check that this device's date and time are correct.</string>
+    <string name="server_url_error_tls_wrong_host">This server's security certificate was issued for a different address. Check the address you entered.</string>
     <string name="server_url_error_cleartext">iOS requires https:// for this address. Use https, or the server's local IP or .local name.</string>
     <string name="server_url_error_access_gateway">Your server's access gateway rejected this request. Check the gateway headers under Advanced.</string>
     <string name="server_url_error_not_librechat">This doesn't appear to be a LibreChat server</string>
@@ -192,4 +207,10 @@
     <string name="server_url_error_redirect_loop">This address redirects too many times.</string>
     <string name="server_url_error_add_account_failed">Could not start adding an account. Try again.</string>
     <string name="server_url_error_generic">Could not connect to server</string>
+    <!-- Button under a wrong-address certificate error: connect to the one address the certificate names. %1$s is that host name -->
+    <string name="server_url_connect_instead">Connect to %1$s instead</string>
+    <!-- Server screen error: a different, non-built-in certificate authority now vouches for the server, as interception does -->
+    <string name="server_url_error_tls_authority_changed">A different certificate authority now vouches for this server. Workplace networks and security apps do this to inspect traffic. If you don't expect that here, don't connect.</string>
+    <!-- Server screen error: the server no longer presents the certificate the user trusted, possibly interception -->
+    <string name="server_url_error_tls_identity_changed">This server's certificate isn't the one you trusted. If you didn't change it, someone may be intercepting this connection: don't sign in.</string>
 </resources>

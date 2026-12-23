@@ -9,6 +9,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.UIKitView
 import com.garfiec.librechat.core.common.identity.cleanServerUrl
 import com.garfiec.librechat.core.model.auth.AuthCookies
+import com.garfiec.librechat.core.network.client.ServerTrustStore
+import com.garfiec.librechat.core.network.client.accepts
+import com.garfiec.librechat.core.network.client.isAccessGatewayRefusal
 import com.garfiec.librechat.core.ui.web.safariApplicationName
 import com.garfiec.librechat.feature.auth.oauth.SsoNavigationDecision
 import com.garfiec.librechat.feature.auth.oauth.SsoNavigationGate
@@ -26,16 +29,29 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import org.koin.compose.koinInject
 import platform.Foundation.NSError
 import platform.Foundation.NSHTTPCookie
+import platform.Foundation.NSHTTPURLResponse
 import platform.Foundation.NSURL
+import platform.Foundation.NSURLAuthenticationChallenge
+import platform.Foundation.NSURLAuthenticationMethodServerTrust
+import platform.Foundation.NSURLCredential
 import platform.Foundation.NSURLRequest
+import platform.Foundation.NSURLSessionAuthChallengeDisposition
+import platform.Foundation.NSURLSessionAuthChallengePerformDefaultHandling
+import platform.Foundation.NSURLSessionAuthChallengeUseCredential
+import platform.Foundation.credentialForTrust
+import platform.Foundation.serverTrust
 import platform.Foundation.timeIntervalSinceNow
+import platform.Security.SecTrustEvaluateWithError
 import platform.UIKit.UIDevice
 import platform.WebKit.WKNavigation
 import platform.WebKit.WKNavigationAction
 import platform.WebKit.WKNavigationActionPolicy
 import platform.WebKit.WKNavigationDelegateProtocol
+import platform.WebKit.WKNavigationResponse
+import platform.WebKit.WKNavigationResponsePolicy
 import platform.WebKit.WKWebView
 import platform.WebKit.WKWebViewConfiguration
 import platform.WebKit.WKWebsiteDataStore
@@ -63,6 +79,7 @@ private class SsoCallbacks(
     val onTokenCapture: (AuthCookies) -> Unit,
     val onOAuthError: (String?) -> Unit,
     val onCaptureFail: () -> Unit,
+    val onGatewayBlock: () -> Unit,
 )
 
 /**
@@ -79,6 +96,7 @@ private class SsoNavigationDelegate(
     provider: String,
     private val scope: CoroutineScope,
     private val callbacks: State<SsoCallbacks>,
+    private val trustStore: ServerTrustStore,
 ) : NSObject(), WKNavigationDelegateProtocol {
 
     private val gate = SsoNavigationGate(serverUrl, provider)
@@ -107,6 +125,40 @@ private class SsoNavigationDelegate(
         // silentRefresh() cannot rotate the token out from under us.
         decisionHandler(WKNavigationActionPolicy.WKNavigationActionPolicyCancel)
         finish(webView, ssoFailureCode(url))
+    }
+
+    // A certificate the user trusted in the app for a host applies to its pages here too; every
+    // other challenge is handled by default.
+    override fun webView(
+        webView: WKWebView,
+        didReceiveAuthenticationChallenge: NSURLAuthenticationChallenge,
+        completionHandler: (NSURLSessionAuthChallengeDisposition, NSURLCredential?) -> Unit,
+    ) {
+        val space = didReceiveAuthenticationChallenge.protectionSpace
+        val trust = space.serverTrust
+        val acceptedByApp = space.authenticationMethod == NSURLAuthenticationMethodServerTrust && trust != null &&
+            !SecTrustEvaluateWithError(trust, null) && trustStore.accepts(space.host, space.port.toInt(), trust)
+        if (acceptedByApp) {
+            completionHandler(NSURLSessionAuthChallengeUseCredential, NSURLCredential.credentialForTrust(trust))
+        } else {
+            completionHandler(NSURLSessionAuthChallengePerformDefaultHandling, null)
+        }
+    }
+
+    // Only the server host's Access refusal ends the flow here; an identity provider's 4xx can be a
+    // step of its own login.
+    override fun webView(
+        webView: WKWebView,
+        decidePolicyForNavigationResponse: WKNavigationResponse,
+        decisionHandler: (WKNavigationResponsePolicy) -> Unit,
+    ) {
+        decisionHandler(WKNavigationResponsePolicy.WKNavigationResponsePolicyAllow)
+        val response = decidePolicyForNavigationResponse.response as? NSHTTPURLResponse ?: return
+        if (!decidePolicyForNavigationResponse.forMainFrame) return
+        if (!response.URL?.host.equals(serverHost, ignoreCase = true)) return
+        if (isAccessGatewayRefusal(response.statusCode.toInt()) { response.valueForHTTPHeaderField(it) }) {
+            finish(webView, null, gatewayBlocked = true)
+        }
     }
 
     @ObjCSignatureOverride
@@ -162,7 +214,7 @@ private class SsoNavigationDelegate(
         }
     }
 
-    private fun finish(webView: WKWebView, errorCode: String?) {
+    private fun finish(webView: WKWebView, errorCode: String?, gatewayBlocked: Boolean = false) {
         if (finished) return
         finished = true
         webView.stopLoading()
@@ -170,6 +222,7 @@ private class SsoNavigationDelegate(
             val token = readAuthCookies(webView, attempts = COOKIE_READ_ATTEMPTS)
             when {
                 token != null -> callbacks.value.onTokenCapture(token)
+                gatewayBlocked -> callbacks.value.onGatewayBlock()
                 errorCode != null -> callbacks.value.onOAuthError(errorCode)
                 else -> callbacks.value.onCaptureFail()
             }
@@ -209,20 +262,21 @@ private class SsoNavigationDelegate(
 actual fun SsoWebView(
     serverUrl: String,
     provider: String,
-    // Unused: the store below is non-persistent, so there is no provider session to keep or wipe.
     keepProviderSession: Boolean,
     signedIn: Boolean,
     onTokenCapture: (AuthCookies) -> Unit,
     onOAuthError: (String?) -> Unit,
     onCaptureFail: () -> Unit,
+    onGatewayBlock: () -> Unit,
     modifier: Modifier,
 ) {
     val callbacks = rememberUpdatedState(
-        SsoCallbacks(onTokenCapture, onOAuthError, onCaptureFail),
+        SsoCallbacks(onTokenCapture, onOAuthError, onCaptureFail, onGatewayBlock),
     )
     val scope = rememberCoroutineScope()
+    val trustStore = koinInject<ServerTrustStore>()
     val delegate = remember(serverUrl, provider) {
-        SsoNavigationDelegate(serverUrl, provider, scope, callbacks)
+        SsoNavigationDelegate(serverUrl, provider, scope, callbacks, trustStore)
     }
 
     UIKitView(
@@ -230,9 +284,11 @@ actual fun SsoWebView(
         factory = {
             // A non-persistent store is created fresh here and dies with the view, so there is no
             // stale cookie to clear and no provider session to re-select. Android has to ask for
-            // the same guarantee with removeAllCookies; here it is structural.
+            // the same guarantee with removeAllCookies; here it is structural. The one store reused
+            // is a gate page's, which [keepProviderSession] took for this server (GatePageSession).
+            val handedOver = if (keepProviderSession) GatePageSession.takeWebStore() as? WKWebsiteDataStore else null
             val config = WKWebViewConfiguration().apply {
-                websiteDataStore = WKWebsiteDataStore.nonPersistentDataStore()
+                websiteDataStore = handedOver ?: WKWebsiteDataStore.nonPersistentDataStore()
                 defaultWebpagePreferences.allowsContentJavaScript = true
                 // Appended to WebKit's own prefix rather than replacing the agent, so the device,
                 // idiom and OS it reports stay the real ones. See [safariApplicationName].

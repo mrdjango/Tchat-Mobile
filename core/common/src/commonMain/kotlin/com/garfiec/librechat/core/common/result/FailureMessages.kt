@@ -13,6 +13,13 @@ class AccessGatewayException(
      * `https://auth.example.com/?rd=…`). Kept off [message]: it carries the request URL.
      */
     val portalUrl: String? = null,
+    /**
+     * The gateway is Cloudflare Access, signed in to by loading the server itself in a web view: Access
+     * redirects it to a login URL it mints per request, and sets its session cookie on the server's
+     * host on the way back. [portalUrl] is then that login URL when the response named one, to show
+     * where the user signs in, never to load or store: its query is per-request.
+     */
+    val signInAtServer: Boolean = false,
 ) : Exception("Access gateway rejected the request", cause)
 
 /**
@@ -40,8 +47,9 @@ enum class FailureKind {
     /**
      * The TLS handshake failed: the server's certificate is self-signed, from a private CA, expired,
      * or issued for another name. Retrying won't help. Recognised from the certificate exception
-     * beneath the TLS failure: Android's own, or on iOS the one `:core:network` maps the Darwin
-     * engine's certificate errors to. The iOS SSE transport reports these as a plain `Exception`.
+     * beneath the TLS failure: Android's own, or on iOS the [CertificateRejectedException]
+     * `:core:network` maps the Darwin engine's certificate errors to. `certificateProblem()` says
+     * which. The iOS SSE transport reports these as a plain `Exception`.
      */
     Tls,
 
@@ -71,6 +79,18 @@ internal object FailureMessages {
     const val MALFORMED = "Unexpected response from the server."
     const val TLS = "A secure connection couldn't be made: the server's certificate is invalid " +
         "or isn't trusted by this device."
+    const val TLS_UNTRUSTED = "A secure connection couldn't be made: this device doesn't trust the authority " +
+        "that issued the server's certificate."
+    const val TLS_EXPIRED = "A secure connection couldn't be made: the server's certificate has expired. " +
+        "The server's owner needs to renew it."
+    const val TLS_NOT_YET_VALID = "A secure connection couldn't be made: the server's certificate isn't valid " +
+        "yet. Check this device's date and time."
+    const val TLS_WRONG_HOST = "A secure connection couldn't be made: the server's certificate was issued " +
+        "for a different address."
+    const val TLS_AUTHORITY_CHANGED = "Not connected: a different certificate authority now vouches for this " +
+        "server. Workplace networks and security apps do this to inspect traffic."
+    const val TLS_IDENTITY_CHANGED = "Not connected: this server's certificate isn't the one you trusted. If you " +
+        "didn't change it, someone may be intercepting this connection."
     const val GATEWAY = "Your server's access gateway rejected this request. " +
         "Check Server connection in Settings."
     const val CLEARTEXT_BLOCKED = "iOS requires https:// for this address. " +

@@ -3,6 +3,7 @@ package com.garfiec.librechat.core.network.di
 import com.garfiec.librechat.core.common.AppInfo
 import com.garfiec.librechat.core.common.di.KoinQualifiers
 import com.garfiec.librechat.core.common.identity.ActiveAccountProvider
+import com.garfiec.librechat.core.network.api.AgentEventsApi
 import com.garfiec.librechat.core.network.api.AgentToolsApi
 import com.garfiec.librechat.core.network.api.AgentsApi
 import com.garfiec.librechat.core.network.api.ApiKeysApi
@@ -34,6 +35,7 @@ import com.garfiec.librechat.core.network.api.QueuedTurnsApi
 import com.garfiec.librechat.core.network.api.RolesApi
 import com.garfiec.librechat.core.network.api.SchedulesApi
 import com.garfiec.librechat.core.network.api.SearchApi
+import com.garfiec.librechat.core.network.api.SessionHandoffApi
 import com.garfiec.librechat.core.network.api.ShareApi
 import com.garfiec.librechat.core.network.api.SkillsApi
 import com.garfiec.librechat.core.network.api.SpeechApi
@@ -50,9 +52,11 @@ import com.garfiec.librechat.core.network.client.GateCredentialProvider
 import com.garfiec.librechat.core.network.client.GatewayDetectionPlugin
 import com.garfiec.librechat.core.network.client.LibreChatHttpClient
 import com.garfiec.librechat.core.network.client.OpenIdCookiePlugin
+import com.garfiec.librechat.core.network.client.PermissionDeniedSignal
 import com.garfiec.librechat.core.network.client.RefreshCookieCredentials
 import com.garfiec.librechat.core.network.client.ServerHeadersPlugin
 import com.garfiec.librechat.core.network.client.ServerHeadersProvider
+import com.garfiec.librechat.core.network.client.ServerTrustStore
 import com.garfiec.librechat.core.network.client.ServerUrlProvider
 import com.garfiec.librechat.core.network.client.ServerUrlReadyPlugin
 import com.garfiec.librechat.core.network.client.SwitchBarrierPlugin
@@ -96,6 +100,9 @@ val networkModule = module {
     single { librechatJson }
 
     single { CertificateTrustRegistry() }
+    single { ServerTrustStore() }
+
+    single { PermissionDeniedSignal() }
 
     // The switch barrier: one gate shared by both HTTP clients and (on iOS) the SSE transport, so a
     // single account switch flips URL + token key + identity atomically for all transports at once.
@@ -122,6 +129,8 @@ val networkModule = module {
             serverHeadersProvider = get(),
             requestActivityTracker = get(),
             gateCredentialProvider = get(),
+            permissionDeniedSignal = get(),
+            certificateTrust = get(),
         )
     }
 
@@ -245,6 +254,7 @@ val networkModule = module {
     singleOf(::ChatApi)
     singleOf(::CodeEnvironmentsApi)
     singleOf(::PullRequestsApi)
+    singleOf(::AgentEventsApi)
     singleOf(::ConfigApi)
     singleOf(::ConversationsApi)
     singleOf(::EndpointTokenApi)
@@ -273,6 +283,7 @@ val networkModule = module {
     singleOf(::SkillsApi)
     singleOf(::SpeechApi)
     singleOf(::SubagentsApi)
+    singleOf(::SessionHandoffApi)
     singleOf(::TagsApi)
     singleOf(::TracesApi)
     singleOf(::UserApi)

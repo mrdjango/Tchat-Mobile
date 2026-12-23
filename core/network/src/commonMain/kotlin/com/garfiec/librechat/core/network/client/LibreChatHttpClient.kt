@@ -56,11 +56,11 @@ object LibreChatHttpClient {
         serverHeadersProvider: ServerHeadersProvider = EmptyServerHeadersProvider,
         requestActivityTracker: RequestActivityTracker? = null,
         gateCredentialProvider: GateCredentialProvider = NoGateCredentials,
+        permissionDeniedSignal: PermissionDeniedSignal? = null,
+        certificateTrust: CertificateTrustRegistry? = null,
         debug: Boolean = false,
     ): HttpClient = HttpClient(engineFactory) {
-        install(ContentNegotiation) {
-            json(json)
-        }
+        install(ContentNegotiation) { json(json) }
 
         install(Logging) {
             logger = object : KtorLogger {
@@ -186,7 +186,9 @@ object LibreChatHttpClient {
                         }
                     }
 
-                    if (statusCode == HttpStatusCode.Forbidden.value) reportAuthGate(tokenManager, response, bodyText)
+                    if (statusCode == HttpStatusCode.Forbidden.value) {
+                        reportForbidden(tokenManager, permissionDeniedSignal, response, bodyText)
+                    }
                     throw ApiException(
                         statusCode = statusCode,
                         message = extracted.message,
@@ -206,6 +208,7 @@ object LibreChatHttpClient {
             contentType(ContentType.Application.Json)
         }
 
+        certificateTrust?.let { install(CertificateOutcomePlugin) { registry = it } }
         // Keep last: the innermost send interceptor, between the engine and the other plugins.
         installTransportRecovery()
     }
@@ -216,6 +219,9 @@ object LibreChatHttpClient {
      * so `looksLikeUserMessage` is not consulted.
      */
     const val SESSION_RENEWAL_FAILED_MESSAGE = "Your session couldn't be renewed. Sign in again to continue."
+
+    /** A 401 whose refresh the server couldn't check (`503 AUTH_SESSION_CHECK_UNAVAILABLE`); the session is kept. */
+    const val SESSION_CHECK_UNAVAILABLE_MESSAGE = "We couldn't check your session. Try again in a moment."
 
     // Standard Chrome on Android UA string — ua-parser-js will detect "Chrome" as browser name
     const val BROWSER_USER_AGENT =
@@ -239,17 +245,39 @@ object LibreChatHttpClient {
      * Scoped to the request's account like the ban report; a pending add-flow request is the add
      * flow's own business (its sign-in answers the enrollment 200 itself).
      */
-    private fun reportAuthGate(tokenManager: TokenManager, response: HttpResponse, bodyText: String) {
+    private suspend fun reportAuthGate(tokenManager: TokenManager, response: HttpResponse, bodyText: String) {
         val identity = response.call.request.attributes.getOrNull(RequestIdentityKey)
         if (identity?.isPending == true) return
         val accountId = identity?.accountId
         val setupToken = ServerErrorCode.twoFactorEnrollmentToken(bodyText)
+        if (setupToken != null) {
+            // An enrollment 403 on a bearer the store no longer holds describes a session already
+            // ended or replaced; raising it would tear down the setup that replaced it.
+            val sent = response.call.request.headers[HttpHeaders.Authorization]?.removePrefix("Bearer ")
+            if (sent == null || sent != tokenManager.getRequestAuthFor(accountId).bearer) return
+        }
         val gate = when {
             setupToken != null -> AuthGate.TwoFactorSetupRequired(accountId, setupToken)
             ServerErrorCode.isTermsNotAccepted(bodyText) -> AuthGate.TermsNotAccepted(accountId)
             else -> return
         }
         tokenManager.reportAuthGate(gate)
+    }
+
+    /**
+     * A 403's required step ([reportAuthGate]), or a role-permission refusal on a request that isn't
+     * the add-account flow's, which re-reads the role.
+     */
+    private suspend fun reportForbidden(
+        tokenManager: TokenManager,
+        signal: PermissionDeniedSignal?,
+        response: HttpResponse,
+        bodyText: String,
+    ) {
+        reportAuthGate(tokenManager, response, bodyText)
+        if (signal == null || !ServerErrorCode.isInsufficientPermissions(bodyText)) return
+        val identity = response.call.request.attributes.getOrNull(RequestIdentityKey)
+        if (identity?.isPending != true) signal.report(identity?.accountId)
     }
 
     /**
@@ -298,8 +326,10 @@ object LibreChatHttpClient {
     ): ExtractedError {
         val renewalFailed = response.call.request.attributes.getOrNull(SessionRenewalFailedKey) == true
         val movedTo = redirectedServer(response)
+        val checkUnavailable = response.call.request.attributes.getOrNull(SessionCheckUnavailableKey) == true
         return if (statusCode == HttpStatusCode.Unauthorized.value && renewalFailed) {
-            ExtractedError(SESSION_RENEWAL_FAILED_MESSAGE, serverAuthored = false)
+            val message = if (checkUnavailable) SESSION_CHECK_UNAVAILABLE_MESSAGE else SESSION_RENEWAL_FAILED_MESSAGE
+            ExtractedError(message, serverAuthored = false)
         } else if (movedTo != null) {
             ExtractedError(
                 "This server has moved to $movedTo. Sign in again at that address.",

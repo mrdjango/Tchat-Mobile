@@ -22,6 +22,8 @@ fun LoginScreen(
     onNavigateToSso: (String) -> Unit = {},
     /** Opens the check-your-email screen, sending a fresh link to the given address. */
     onNavigateToVerifyEmail: (String) -> Unit = {},
+    /** The access gateway refused the sign-in: back to the server screen's gate sign-in. */
+    onReturnToGate: () -> Unit = {},
     onBack: (() -> Unit)? = null,
     /** Opens the switcher on the other signed-in accounts; null hides it. */
     onUseAnotherAccount: (() -> Unit)? = null,
@@ -29,6 +31,10 @@ fun LoginScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val currentOnLoginSuccess by rememberUpdatedState(onLoginSuccess)
+    val currentOnReturnToGate by rememberUpdatedState(onReturnToGate)
+    LaunchedEffect(uiState.gateBlocked) {
+        if (uiState.gateBlocked) currentOnReturnToGate()
+    }
     val currentOnNavigateToTwoFactor by rememberUpdatedState(onNavigateToTwoFactor)
     val currentOnNavigateToTwoFactorSetup by rememberUpdatedState(onNavigateToTwoFactorSetup)
 
@@ -77,6 +83,8 @@ fun LoginScreen(
         onSsoProviderSelect = viewModel::onSsoProviderSelected,
         onSsoRiskAccept = viewModel::onSsoRiskAccepted,
         onSsoRiskDismiss = viewModel::onSsoRiskDismissed,
+        onOpenIdConsentAccept = viewModel::onOpenIdConsentAccepted,
+        onOpenIdConsentDecline = viewModel::onOpenIdConsentDeclined,
         onNavigateToRegister = onNavigateToRegister,
         modifier = modifier,
         onNavigateToForgotPassword = onNavigateToForgotPassword,

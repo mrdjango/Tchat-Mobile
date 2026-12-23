@@ -55,12 +55,12 @@ import com.garfiec.librechat.feature.agents.components.AgentSkillsSection
 import com.garfiec.librechat.feature.agents.components.AgentSubagentsSection
 import com.garfiec.librechat.feature.agents.components.AgentSupportContactSection
 import com.garfiec.librechat.feature.agents.components.AgentWebSearchSection
+import com.garfiec.librechat.feature.agents.components.CapabilityToggle
 import com.garfiec.librechat.feature.agents.components.InstructionsPromptFields
 import com.garfiec.librechat.feature.agents.components.InstructionsSourceChoice
 import com.garfiec.librechat.feature.agents.components.ToolApprovalModeButton
 import com.garfiec.librechat.feature.agents.resources.*
 import com.garfiec.librechat.feature.agents.resources.Res
-import com.garfiec.librechat.feature.agents.viewmodel.AGENT_CHAIN_MAX
 import com.garfiec.librechat.feature.agents.viewmodel.AgentCodeSectionView
 import com.garfiec.librechat.feature.agents.viewmodel.AgentEditorUiState
 import com.garfiec.librechat.feature.agents.viewmodel.AgentFileSlot
@@ -231,6 +231,15 @@ internal fun AgentEditorForm(
             onModelSelect = actions.onModelSelected,
             modifier = Modifier.fillMaxWidth(),
         )
+        if (uiState.isTextOnlyAvailable) {
+            Spacer(modifier = Modifier.height(8.dp))
+            CapabilityToggle(
+                label = stringResource(Res.string.label_text_only_model),
+                description = stringResource(Res.string.text_only_model_description),
+                checked = uiState.capabilities.textOnly,
+                onCheckedChange = { actions.onCapabilitiesChanged(uiState.capabilities.copy(textOnly = it)) },
+            )
+        }
 
         Spacer(modifier = Modifier.height(16.dp))
 
@@ -557,14 +566,12 @@ internal fun AgentEditorForm(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        // Chain (sequential multi-agent), gated on agents-endpoint capabilities
-        if (uiState.isChainAvailable) {
+        // A saved chain still runs on every server, whatever its capabilities, so it shows whenever there is one.
+        if (uiState.chainAgentIds.isNotEmpty()) {
             AgentChainSection(
                 chainAgentIds = uiState.chainAgentIds,
                 availableAgents = uiState.allAgents,
-                chainMax = AGENT_CHAIN_MAX,
-                onAddAgent = actions.onAddChainAgent,
-                onRemoveAgent = actions.onRemoveChainAgent,
+                onRemoveChain = actions.onRemoveChain,
             )
 
             Spacer(modifier = Modifier.height(8.dp))
@@ -579,6 +586,7 @@ internal fun AgentEditorForm(
                 onAddEdge = actions.onAddHandoffEdge,
                 onUpdateEdge = actions.onUpdateHandoffEdge,
                 onRemoveEdge = actions.onRemoveHandoffEdge,
+                specTargets = uiState.handoffSpecTargets,
             )
         }
 

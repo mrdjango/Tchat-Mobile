@@ -20,16 +20,28 @@ implemented in `:core:data`.
   501/505) or transport failure. A caller that polls or has its own 5xx backoff opts out with
   `noServerErrorRetry()`, a request attribute both predicates read (never match by path: subpath
   deployments). Transport failures still retry.
-- **TLS failure (`FailureKind.Tls`) is terminal** in `configureRetryPolicy` and `SseClient`, Android
-  only, and only from the certificate exception *beneath* the TLS failure: a bare
+- **TLS failure (`FailureKind.Tls`) is terminal** in `configureRetryPolicy` and `SseClient`,
+  and only from the certificate exception *beneath* the TLS failure: a bare
   `SSLHandshakeException` can be a mid-handshake reset or `https://` to a plain-HTTP port and must stay
-  retryable. iOS never classifies it (Darwin's exception is untyped; the iOS SSE transport maps
-  `nw_error_domain_tls` to a plain `Exception`, retried normally).
+  retryable. On iOS `TransportRecoveryPlugin` turns Darwin's server-certificate codes into
+  `CertificateRejectedException` carrying the `CertificateProblem`; the iOS SSE transport maps
+  `nw_error_domain_tls` to a plain `Exception`, retried normally.
 - **User-installed CAs are trusted on Android** (`app/src/main/res/xml/network_security_config.xml`).
-  `CertificateTrustListener` (OkHttp `EventListener` on every client, via `CertificateTrustOkHttp`)
-  records user-added trust anchors in `CertificateTrustRegistry` per host:port; sign-in and About show
-  a notice. Informational only: nothing is blocked, anchor changes aren't flagged (#36). iOS records
-  nothing.
+- **`CertificateTrustRegistry` is informational only**: it never trusts or refuses anything; trust
+  decisions belong to `ServerTrustStore`. Its KDoc lists what feeds it.
+- **`ServerTrustStore` is the app's own trust, per `host:port`, and only adds to the platform's.** It
+  is consulted only after the platform refuses a chain; dates and names are always checked, never
+  overridden. Every TLS path in the app must go through it: Android `AppTls` (Ktor engine, Media3,
+  and the SSO WebView's `acceptsWebViewError`); iOS `ServerTrustStore.accepts` in the Darwin
+  challenge handler, the SSO `WKWebView` and the video resource loader, and anchors on the SSE
+  `NWConnection`. Removing trust must drop pooled connections and resumable TLS sessions
+  (`onTrustRemoved`); its listeners run on the caller's thread, which may be main.
+- **The change watch (`ServerTrustStore.checkRoot`) runs after a chain is accepted**, in
+  `AppTrustManager` (Android) and `CertificateTrustDarwin` (iOS), and refuses with
+  `AuthorityChanged`/`IdentityChanged`. Android throws a `CertificateChangeException` subclass whose
+  name `certificateProblem()` reads; iOS cancels the challenge and notes the reason in
+  `CertificateWatchTrips` for `darwinTransportVerdict`. The iOS SSE transport, SSO web view and video
+  loader don't watch.
 
 ## URLs: the deployment root
 
@@ -100,7 +112,7 @@ macro in C so the block stays in Network.framework's memory management.
   `ClosedByteChannelException` depending on which side loses a race, so a type-exact `catch` works
   only most of the time.
 
-## Gate credentials (Authelia)
+## Gate credentials (Authelia, Cloudflare Access)
 
 `GateCredentialPlugin` attaches the server's gate credential (`GateCredentialProvider`, stored by
 `:core:data` `GateCredentialStore`) on **all three** clients and the iOS SSE transport: a bearer as
@@ -146,10 +158,14 @@ from the `RequestIdentity` snapshot (rendered by `sseCustomHeaderLines`).
   into one comma-separated value (RFC 7230 §3.2.2). Ktor's `headers[name]` returns the first line, a
   naive parser keeps the last; either alone misses a second-line challenge.
 - **Install on every new client.**
-- **What counts as a gateway** (`AccessGatewaySignal`): the Cloudflare Access challenge; a **407**; a
-  **401 with an absolute off-authority `Location`** (LibreChat's 401s carry none); a 302/303/307
-  off-authority **with an `rd` return address** (forward-auth portals). Never a bare off-authority
-  redirect: presigned downloads 302 to object storage.
+- **What counts as a gateway** (`AccessGatewaySignal.rejection`, the one entry both transports call):
+  the Cloudflare Access challenge, or a 302/303/307 to an off-authority `/cdn-cgi/access/login` page;
+  a **407**; a **401 with an absolute off-authority `Location`** (LibreChat's 401s carry none); a
+  302/303/307 off-authority **with an `rd` return address** (forward-auth portals). Never a bare
+  off-authority redirect: presigned downloads 302 to object storage.
+- **Cloudflare Access is signed in to at the server** (`AccessGatewayException.signInAtServer`): the
+  page sign-in loads the server's `/api/config`, which Access redirects to a login URL it mints per
+  request. That login URL may be shown, never stored as the portal.
 - **Terminal, never retried — three separate opt-outs**: `SseClient` and the refresh loop each exit on
   it, and `configureRetryPolicy` excludes it in `retryOnExceptionIf` (`HttpRequestRetry` is installed
   first, so it's outermost and sees the throw). Exclude by predicate, not by install order.

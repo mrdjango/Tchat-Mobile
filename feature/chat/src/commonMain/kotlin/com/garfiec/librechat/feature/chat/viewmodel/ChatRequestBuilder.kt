@@ -132,6 +132,7 @@ class ChatRequestBuilder(
             settingsEndpoint = target.settingsEndpoint,
             settingsProvider = target.settingsProvider,
             alwaysSent = if (state.showEphemeralTools) setOf(ToolConstants.WEB_SEARCH) else emptySet(),
+            firstPartyEndpoint = target.firstPartyEndpoint,
         ).takeIf { it.isNotEmpty() }
     }
 

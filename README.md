@@ -1,6 +1,19 @@
 # Tchat: Native Mobile Client
 
-[![LibreChat](https://img.shields.io/badge/LibreChat-v0.8.4_–_v0.8.9-blue)](https://github.com/LibreChat-AI/LibreChat/releases/tag/v0.8.9)
+<h1 align="center">Switchboard</h1>
+
+<p align="center">A native LibreChat mobile client for Android and iOS.</p>
+
+<p align="center">
+  <a href="https://garfiec.com/Librechat-Mobile/"><b>Website</b></a> ·
+  <a href="https://garfiec.com/Librechat-Mobile/demo.html"><b>Try it in your browser</b></a> ·
+  <a href="https://garfiec.com/Librechat-Mobile/changelog.html">What's new</a> ·
+  <a href="https://garfiec.com/Librechat-Mobile/compatibility.html">Server compatibility</a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/LibreChat-AI/LibreChat/commit/0688779ba2286ce0047df2a55a78e2ac05cffe6d"><img src="https://img.shields.io/badge/LibreChat-v0.8.4_–_v0.8.9_%2Bdev-blue" alt="LibreChat v0.8.4 – v0.8.9 +dev"></a>
+</p>
 
 The native Android/iOS client for **Tchat**, TensorGrid's self-hosted deployment of
 [LibreChat](https://www.librechat.ai/) at `chat.tensorgrid.space`. There is no server field to
@@ -10,7 +23,7 @@ This is a rebrand of [Switchboard](https://github.com/garfiec/Librechat-Mobile),
 native LibreChat client, kept as a fork so it can keep pulling in Switchboard's fixes and
 features. See [TCHAT.md](TCHAT.md) for exactly what this fork changes and why.
 
-> **Backend compatibility:** Tested against LibreChat **v0.8.4 – v0.8.9**.
+> **Backend compatibility:** Tested against LibreChat **v0.8.4 – v0.8.9 +dev** (an untagged `dev` commit past v0.8.9).
 
 ## Get it
 
@@ -57,6 +70,7 @@ Same LibreChat, laid out for how you actually use it.
 - **Pin Artifacts to Home Screen** — Turn any generated artifact (HTML, React, SVG, Mermaid, Markdown) into a home-screen launcher icon that opens straight into a full-screen viewer — works on cold start, while logged out, and even after the source chat is deleted. *(Android)*
 - **Quick Actions** — Your most-used models become home-screen shortcuts (Android) and long-press quick actions (iOS) that deep-link into a new chat with that model preselected.
 - **Chat** — Real-time streaming (SSE), message branching & sibling navigation, stop/regenerate/continue, markdown with syntax highlighting, LaTeX math rendering, code blocks with copy, tappable source citations, image display, file attachments, tool call progress cards
+- **Side Chats** — Ask a quick question about a chat without adding it to the chat: pull up past the last reply, or pick Side chat from the ⋮ menu. Keep several per chat, and tap Recap for a sentence or two on where the chat stands.
 - **Answer Your Agents** — When an agent stops to ask you something or wants your OK before running a tool, answer right from the composer, one question at a time.
 - **Inline Artifacts** — Render Mermaid, SVG, HTML, React, and Markdown artifacts directly in chat messages at full message width with content-fit height. Choose which types render inline, and whether they open in a sheet, full screen or beside the chat, in Settings → Chats → Artifacts.
 - **Model Selection** — Searchable bottom sheet grouped by endpoint; star your favorites to keep them on top
@@ -79,6 +93,7 @@ Same LibreChat, laid out for how you actually use it.
 |---|---|---|
 | **Make It Yours** — Pick Material or Liquid Glass, any accent color, light or dark, and the whole app follows | <img src="docs/screenshots/looks-phone.gif" width="280" alt="Switching accent colors, dark mode and Liquid Glass on the Appearance page"> | <img src="docs/screenshots/looks-blue-light-material.png" width="186" alt="Blue, light, Material"> <img src="fastlane/metadata/android/en-US/images/tenInchScreenshots/02-looks.png" width="186" alt="Amber, dark, Liquid Glass"><br><img src="docs/screenshots/looks-pink-dark-material.png" width="186" alt="Pink, dark, Material"> <img src="docs/screenshots/looks-green-light-glass.png" width="186" alt="Green, light, Liquid Glass"> |
 | **Find Anything** — Search every message in every chat, even offline, and land right on the one you meant | <img src="docs/screenshots/search-phone.gif" width="280" alt="Searching for chocolate and opening a result"> | <img src="fastlane/metadata/android/en-US/images/tenInchScreenshots/03-search.png" width="380" alt="Search results beside a preview of the matching chat"> |
+| **Ask on the Side** — Pull up past the last reply to ask about the chat without adding to it, or tap Recap to catch up | <img src="docs/screenshots/side-chat-phone.gif" width="280" alt="Pulling up past the last reply to open a side chat, then asking it for a recap"> | <img src="docs/screenshots/side-chat-tablet.png" width="380" alt="A side chat open over the chat on an unfolded Pixel Fold, with a recap and a follow-up question"> |
 | **All Your Media** — Every image, file, link and artifact from a chat, in one place | <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/03-media.png" width="280" alt="A chat's media grid"> | <img src="fastlane/metadata/android/en-US/images/tenInchScreenshots/04-media.png" width="380" alt="A chat's media grid beside the sidebar"> |
 | **Create Images** — Ask for a picture and it appears right in the conversation | <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/04-images.png" width="280" alt="A generated portrait in the chat"> | <img src="fastlane/metadata/android/en-US/images/tenInchScreenshots/05-images.png" width="380" alt="A generated sunset in the chat"> |
 | **Chat Your Way** — Thread or two-sided bubbles, with or without avatars, previewed as you choose | <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/05-bubbles.png" width="280" alt="A chat in two-sided bubbles"> | <img src="fastlane/metadata/android/en-US/images/tenInchScreenshots/06-layout.png" width="380" alt="The Chat layout page with its live preview"> |
@@ -88,8 +103,7 @@ Same LibreChat, laid out for how you actually use it.
 | **Photo Viewer** — Swipe between images, and drag down to send one back to the grid | <img src="docs/screenshots/viewer-phone.gif" width="280" alt="Paging through images, then dragging one back into the grid"> | |
 | **Answer Your Agents** — When an agent needs something from you, answer right in the chat, one question at a time | <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/07-agent.png" width="280" alt="An agent asking a question, with answers to tap"> | <img src="fastlane/metadata/android/en-US/images/tenInchScreenshots/08-agent.png" width="380" alt="The shopping list the agent made from the answers"> |
 | **Everything in Reach** — Your chats, projects and tools a swipe away, with your favorites pinned in the Workspace tray | <img src="docs/screenshots/sidebar-phone.gif" width="280" alt="Opening the sidebar and its Workspace tray"> | <img src="docs/screenshots/sidebar-tablet.gif" width="380" alt="Opening the sidebar, switching to Projects, and opening the Workspace tray"> |
-| **Everything Where You Type** — Pull up from the message box for your model, its settings, tools and attachments, all in one sheet | <img src="docs/screenshots/options-phone.gif" width="280" alt="Pulling the options sheet up from the message box, opening the model list and the model parameters"> | <img src="docs/screenshots/options-tablet.png" width="380" alt="The options sheet open over the chat on an unfolded Pixel Fold"> |
-| **Swipe Back** — The back gesture peeks at where you're going before you let go | | <img src="docs/screenshots/predictive-back-tablet.gif" width="380" alt="Swiping back from Settings to the chat"> |
+| **Everything Where You Type** — Tap + by the message box for your model, its settings, tools and attachments, all in one sheet | <img src="docs/screenshots/options-phone.gif" width="280" alt="Opening the options sheet from + by the message box, then the model list and the model parameters"> | <img src="docs/screenshots/options-tablet.png" width="380" alt="The options sheet open over the chat on an unfolded Pixel Fold"> |
 
 ## Install
 
@@ -106,8 +120,8 @@ that changes, and `TCHAT.md`'s top section for how to build a debug APK yourself
 | Android Studio or IntelliJ IDEA | Latest stable (recommended IDE for all code editing) |
 | Xcode | 15+ (iOS only, Apple Silicon Mac required — IDE not needed, CLI only) |
 | iOS Deployment Target | 16.0+ |
-| Gradle | 9.8.2 (via wrapper) |
-| Kotlin | 2.4.10 |
+| Gradle | 9.9.2 (via wrapper) |
+| Kotlin | 2.4.20 |
 
 ## Building from Source
 
@@ -156,7 +170,7 @@ See [iosApp/README.md](iosApp/README.md) for full build and launch instructions.
 - Ktor Client (OkHttp on Android, Darwin on iOS)
 - Kotlinx Serialization
 - Room (cache), DataStore (preferences), EncryptedSharedPreferences / Keychain (tokens)
-- Kotlin 2.4.10, compileSdk 37, minSdk 26
+- Kotlin 2.4.20, compileSdk 37, minSdk 26
 
 ## Contributing
 

@@ -26,6 +26,7 @@ import com.garfiec.librechat.core.data.repository.FileRepository
 import com.garfiec.librechat.core.data.repository.ResumePinStore
 import com.garfiec.librechat.core.data.repository.ToolFavoritesRepository
 import com.garfiec.librechat.core.data.repository.UserRepository
+import com.garfiec.librechat.core.data.util.ForegroundRoleRefresh
 import com.garfiec.librechat.core.data.util.SessionTaskRunner
 import com.garfiec.librechat.core.model.Banner
 import com.garfiec.librechat.core.model.media.resolveAvatarUrl
@@ -118,6 +119,7 @@ class NavHostViewModel(
     private val accountSwitcher: AccountSwitcher,
     private val userRepository: UserRepository,
     gateAccess: GateAccess,
+    foregroundRefresh: ForegroundRoleRefresh,
 ) : ViewModel() {
 
     internal val gateSession =
@@ -170,6 +172,15 @@ class NavHostViewModel(
         }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     /**
+     * The active server's host while the refresh on return to the app is slow (the shell's
+     * "Reconnecting to …" banner, which clears itself); null otherwise.
+     */
+    val reconnectingTo: StateFlow<String?> =
+        foregroundRefresh.reconnecting
+            .map { slow -> if (slow) serverUrlProvider.getBaseUrl().serverHostLabel() else null }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /**
      * The user's answer to [sessionRenewalBlocked]: end the active session and go to sign-in. Not
      * the hard-expiry path — no failover and no "signed out" dialog, because the user asked for THIS
      * account and chose this. The roster entry and cached data stay, so signing back in restores
@@ -211,7 +222,7 @@ class NavHostViewModel(
         // Undispatched so the in-flight flag is set before this returns: a second tap sees it.
         viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
             termsRequirement.decline(
-                revoke = authRepository::revokeActiveSession,
+                revoke = { authRepository.revokeActiveSession(latchExpiryReport = true) },
                 // Skipped when an expiry already ended it or a failover moved off the declining account.
                 endSession = {
                     endActiveSessionForSignIn { _isLoggedIn.value && activeAccountId() == declining }
@@ -286,6 +297,7 @@ class NavHostViewModel(
                         // re-pointed server URL heals on the next read.
                         avatarUrl = resolveAvatarUrl(entry.avatarUrl, entry.serverUrl),
                         isActive = entry.accountId == activeId,
+                        serverIconUrl = entry.serverIconUrl,
                         needsSignIn = needsSignIn,
                         needsTwoFactorSetup = needsSignIn && accountSwitcher.needsTwoFactorSetup(entry.accountId),
                     )
@@ -424,8 +436,7 @@ class NavHostViewModel(
                 // account's agent/tool config into a resume on this one.
                 resumePinStore.clear()
                 // Reseed the in-memory config from the (already-flipped) server's own srv:-keyed
-                // cache — warm on switch-back — instead of clear(), which would wipe every server's
-                // disk cache.
+                // cache; other servers' caches stay for their retained accounts.
                 configRepository.reloadForActiveServer()
                 if (transition is AccountTransition.Switched) {
                     // The switch path never runs the login-side session machinery

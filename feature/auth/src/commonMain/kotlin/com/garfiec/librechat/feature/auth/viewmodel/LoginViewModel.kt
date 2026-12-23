@@ -3,6 +3,7 @@ package com.garfiec.librechat.feature.auth.viewmodel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.garfiec.librechat.core.common.result.FailureKind
 import com.garfiec.librechat.core.common.result.Result
 import com.garfiec.librechat.core.common.result.suspendRunCatching
 import com.garfiec.librechat.core.data.datastore.ServerDataStore
@@ -13,13 +14,18 @@ import com.garfiec.librechat.core.data.repository.BannerRepository
 import com.garfiec.librechat.core.data.repository.ConfigRepository
 import com.garfiec.librechat.core.model.LoginOutcome
 import com.garfiec.librechat.core.model.config.StartupConfig
-import com.garfiec.librechat.core.network.client.CertificateAuthority
+import com.garfiec.librechat.core.model.server.CertificateAuthority
 import com.garfiec.librechat.core.network.client.CertificateTrustRegistry
+import com.garfiec.librechat.core.network.client.ServerTrustStore
+import com.garfiec.librechat.core.ui.certificates.CertificateStatus
+import com.garfiec.librechat.core.ui.certificates.certificateDetails
 import com.garfiec.librechat.feature.auth.diagnostics.offersDiagnosticLog
+import com.garfiec.librechat.feature.auth.screen.GatePageSession
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
@@ -69,6 +75,21 @@ internal fun socialProviders(config: StartupConfig): List<SocialProvider> {
     }
 }
 
+/**
+ * The policy review OpenID's automatic sign-in waits on, or null to go straight on. MIRRORED from
+ * web's `Login.tsx` `requiresConsent` (registered as `openid-autoredirect-consent`): the server asks
+ * for its terms to be accepted in a dialog, or publishes a privacy policy or terms link.
+ */
+internal fun openIdConsentFor(config: StartupConfig, policyLinks: PolicyLinks): OpenIdConsent? {
+    val terms = config.interfaceConfig?.termsOfService
+    val modal = terms?.modalAcceptance == true
+    if (!modal && policyLinks.privacyPolicyUrl == null && policyLinks.termsOfServiceUrl == null) return null
+    return OpenIdConsent(
+        providerLabel = config.openidLabel?.takeIf { it.isNotBlank() },
+        terms = terms?.modalContent?.takeIf { modal && it.isNotBlank() },
+    )
+}
+
 class LoginViewModel(
     private val authRepository: AuthRepository,
     private val configRepository: ConfigRepository,
@@ -78,6 +99,7 @@ class LoginViewModel(
     certificateTrust: CertificateTrustRegistry,
     bannerRepository: BannerRepository,
     private val savedStateHandle: SavedStateHandle,
+    trustStore: ServerTrustStore = ServerTrustStore(),
 ) : ViewModel() {
 
     /** The typed email is restored after process death; the password is never saved. */
@@ -105,6 +127,7 @@ class LoginViewModel(
         // repository layer routes the sign-in calls themselves via the same pending session.
         viewModelScope.launch {
             authServerConfig(configRepository, accountSwitcher, serverDataStore).collect { (config, url) ->
+                val policyLinks = PolicyLinks.from(config, url)
                 _uiState.value = _uiState.value.copy(
                     registrationEnabled = config.registrationEnabled,
                     socialProviders = socialProviders(config),
@@ -113,13 +136,19 @@ class LoginViewModel(
                     usernameLogin = config.ldap?.username == true,
                     ldapLogin = config.ldap?.enabled == true,
                     minPasswordLength = config.minPasswordLength ?: DEFAULT_MIN_PASSWORD_LENGTH,
-                    policyLinks = PolicyLinks.from(config, url),
+                    policyLinks = policyLinks,
                     appTitle = appTitleOf(config),
                     serverLabel = url?.takeIf { it.isNotBlank() }?.let(::serverLabel),
+                    logo = DeploymentLogo.from(config, url),
                 )
                 if (config.openidLoginEnabled && config.openidAutoRedirect && !autoRedirected) {
                     autoRedirected = true
-                    onSsoProviderSelected("openid")
+                    val consent = openIdConsentFor(config, policyLinks)
+                    if (consent != null) {
+                        _uiState.update { it.copy(openIdConsent = consent) }
+                    } else {
+                        onSsoProviderSelected("openid")
+                    }
                 }
             }
         }
@@ -128,12 +157,20 @@ class LoginViewModel(
         if (accountSwitcher.pendingAdd == null && configRepository.startupConfig.value == null) {
             viewModelScope.launch { configRepository.fetchStartupConfig() }
         }
-        observeCertificateTrust(serverDataStore, certificateTrust)
+        observeCertificateTrust(serverDataStore, certificateTrust, trustStore)
         observeTwoFactorSetupMarkers(serverDataStore)
         viewModelScope.launch {
             val banner = publicBanner(bannerRepository, accountSwitcher)
             _uiState.update { it.copy(banner = banner) }
         }
+    }
+
+    /**
+     * The sign-in this screen ran is over (signed in, backed out, add abandoned). A gate page
+     * session its SSO did not take must not reach a later one.
+     */
+    override fun onCleared() {
+        GatePageSession.drop()
     }
 
     /**
@@ -157,11 +194,26 @@ class LoginViewModel(
 
     /** The server screen's probe has just connected, so this is known by the time the screen shows. */
     @OptIn(ExperimentalCoroutinesApi::class)
-    private fun observeCertificateTrust(serverDataStore: ServerDataStore, certificateTrust: CertificateTrustRegistry) {
+    private fun observeCertificateTrust(
+        serverDataStore: ServerDataStore,
+        certificateTrust: CertificateTrustRegistry,
+        trustStore: ServerTrustStore,
+    ) {
         val serverUrl = accountSwitcher.pendingAdd?.serverUrl?.let(::flowOf) ?: serverDataStore.currentUrlFlow
         viewModelScope.launch {
-            serverUrl.flatMapLatest(certificateTrust::observe).collect { authority ->
-                _uiState.update { it.copy(trustedViaUserCa = authority == CertificateAuthority.UserInstalled) }
+            serverUrl.flatMapLatest { url ->
+                combine(certificateTrust.observe(url), trustStore.trusted) { seen, trusted ->
+                    seen?.let { certificateDetails(it.endpoint, it, trusted[it.endpoint].orEmpty()) } to seen
+                }
+            }.collect { (details, seen) ->
+                _uiState.update {
+                    it.copy(
+                        trustedViaUserCa = seen?.lastGood?.authority == CertificateAuthority.UserInstalled,
+                        // From details, not lastGood.authority: trust taken away since then no longer counts.
+                        trustedInApp = details?.status is CertificateStatus.TrustedInApp,
+                        serverCertificate = details,
+                    )
+                }
             }
         }
     }
@@ -183,6 +235,18 @@ class LoginViewModel(
                 _uiState.value = _uiState.value.copy(pendingSsoProvider = provider)
             }
         }
+    }
+
+    /** Continue on the policy review: OpenID's sign-in goes ahead, through the in-app-browser warning. */
+    fun onOpenIdConsentAccepted() {
+        if (_uiState.value.openIdConsent == null) return
+        _uiState.update { it.copy(openIdConsent = null) }
+        onSsoProviderSelected("openid")
+    }
+
+    /** Decline on the policy review leaves the user on the form, as web's does. */
+    fun onOpenIdConsentDeclined() {
+        _uiState.update { it.copy(openIdConsent = null) }
     }
 
     fun onSsoRiskAccepted() {
@@ -260,6 +324,10 @@ class LoginViewModel(
                     }
                 }
                 is Result.Error -> {
+                    if (result.kind == FailureKind.AccessGateway) {
+                        _uiState.value = _uiState.value.copy(isLoading = false, gateBlocked = true)
+                        return@launch
+                    }
                     val refusal = result.loginRefusalOrNull()
                     _uiState.value = _uiState.value.copy(
                         isLoading = false,

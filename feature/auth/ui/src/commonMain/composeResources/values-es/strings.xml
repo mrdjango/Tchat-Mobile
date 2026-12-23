@@ -32,6 +32,12 @@
     <string name="register_error_password_too_short">La contraseña debe tener al menos %1$d caracteres.</string>
     <string name="register_error_password_mismatch">Las contraseñas no coinciden.</string>
     <string name="register_error_email_taken">Ya existe una cuenta con este correo. Inicia sesión en su lugar.</string>
+    <string name="register_error_failed">No se pudo completar el registro.</string>
+    <string name="forgot_error_missing_email">Introduce tu correo.</string>
+    <string name="forgot_error_failed">No se pudo enviar el correo de restablecimiento. Comprueba tu conexión e inténtalo de nuevo.</string>
+    <string name="reset_error_missing_password">Introduce una nueva contraseña.</string>
+    <string name="reset_error_invalid_link">Este enlace de restablecimiento no es válido. Solicita uno nuevo.</string>
+    <string name="reset_error_failed">No se pudo restablecer tu contraseña. Es posible que el enlace haya caducado.</string>
     <string name="confirm_password_label">Confirmar contraseña</string>
     <string name="sign_up">Regístrate</string>
     <string name="have_account_sign_in">¿Ya tienes una cuenta? Inicia sesión</string>
@@ -43,6 +49,8 @@
     <string name="send_reset_link">Enviar enlace de restablecimiento</string>
     <string name="check_your_email">Revisa tu correo</string>
     <string name="reset_link_sent">Hemos enviado un enlace para restablecer la contraseña a %1$s</string>
+    <string name="reset_link_label">Enlace de restablecimiento</string>
+    <string name="reset_link_paste_hint">Copia el enlace del correo y pégalo aquí para establecer tu nueva contraseña en la app.</string>
     <string name="reset_password_unavailable">El envío de correo no está configurado. Contacta con tu administrador para restablecer tu contraseña.</string>
     <string name="back_to_sign_in">Volver a iniciar sesión</string>
 
@@ -90,6 +98,9 @@
 
     <!-- Custom server headers (issue #287) -->
     <string name="server_headers_advanced">Avanzado</string>
+    <string name="openid_decline">No acepto</string>
+    <string name="openid_consent_title">Antes de continuar a %1$s</string>
+    <string name="openid_consent_body">Revisa las políticas de este sitio.</string>
     <!-- SSO (in-app WebView) -->
     <string name="sso_risk_title">¿Iniciar sesión en un navegador dentro de la app?</string>
     <string name="sso_risk_body">Algunos proveedores, incluido Google, no admiten esto oficialmente y pueden bloquearlo en cualquier momento. Úsalo bajo tu propia responsabilidad.</string>
@@ -181,6 +192,10 @@
     <string name="server_url_error_unreachable">No se pudo acceder al servidor. Comprueba la URL y tu conexión.</string>
     <string name="server_url_error_timeout">Se agotó el tiempo de conexión. Comprueba la URL e inténtalo de nuevo.</string>
     <string name="server_url_error_tls">Se rechazó el certificado de seguridad de este servidor: este dispositivo no confía en él, ha caducado o se emitió para otra dirección. Si el servidor usa una autoridad de certificación privada, instala el certificado de esa autoridad en este dispositivo.</string>
+    <string name="server_url_error_tls_untrusted">El certificado de seguridad de este servidor lo emitió una autoridad en la que este dispositivo no confía. Si es tu servidor, revisa su certificado para confiar en él en esta app.</string>
+    <string name="server_url_error_tls_expired">El certificado de seguridad de este servidor ha caducado. Su propietario debe renovarlo para que puedas conectarte.</string>
+    <string name="server_url_error_tls_not_yet_valid">El certificado de seguridad de este servidor aún no es válido. Comprueba que la fecha y la hora de este dispositivo sean correctas.</string>
+    <string name="server_url_error_tls_wrong_host">El certificado de seguridad de este servidor se emitió para otra dirección. Comprueba la dirección que introdujiste.</string>
     <string name="server_url_error_cleartext">iOS requiere https:// para esta dirección. Usa https, o la IP local o el nombre .local del servidor.</string>
     <string name="server_url_error_access_gateway">La puerta de acceso de tu servidor rechazó esta solicitud. Revisa los encabezados de la puerta de acceso en Avanzado.</string>
     <string name="server_url_error_not_librechat">No parece ser un servidor de LibreChat</string>
@@ -188,4 +203,7 @@
     <string name="server_url_error_redirect_loop">Esta dirección redirige demasiadas veces.</string>
     <string name="server_url_error_add_account_failed">No se pudo empezar a añadir una cuenta. Inténtalo de nuevo.</string>
     <string name="server_url_error_generic">No se pudo conectar con el servidor</string>
+    <string name="server_url_connect_instead">Conectar a %1$s en su lugar</string>
+    <string name="server_url_error_tls_authority_changed">Ahora otra autoridad de certificación respalda este servidor. Las redes de trabajo y las apps de seguridad lo hacen para inspeccionar el tráfico. Si no lo esperas aquí, no te conectes.</string>
+    <string name="server_url_error_tls_identity_changed">El certificado de este servidor no es el que confiaste. Si no lo cambiaste tú, alguien podría estar interceptando esta conexión: no inicies sesión.</string>
 </resources>

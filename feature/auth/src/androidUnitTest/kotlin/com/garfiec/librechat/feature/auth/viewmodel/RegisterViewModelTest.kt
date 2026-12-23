@@ -1,6 +1,8 @@
 package com.garfiec.librechat.feature.auth.viewmodel
 
+import com.garfiec.librechat.core.common.result.AccessGatewayException
 import com.garfiec.librechat.core.common.result.ApiException
+import com.garfiec.librechat.core.common.result.FailureKind
 import com.garfiec.librechat.core.common.result.Result
 import com.garfiec.librechat.core.data.datastore.ServerDataStore
 import com.garfiec.librechat.core.data.repository.AccountSwitcher
@@ -12,6 +14,7 @@ import com.garfiec.librechat.core.model.Banner
 import com.garfiec.librechat.core.model.LoginOutcome
 import com.garfiec.librechat.core.model.User
 import com.garfiec.librechat.core.model.config.InterfaceConfig
+import com.garfiec.librechat.core.model.config.LogoConfig
 import com.garfiec.librechat.core.model.config.PrivacyPolicyConfig
 import com.garfiec.librechat.core.model.config.StartupConfig
 import com.garfiec.librechat.core.model.config.TermsOfServiceConfig
@@ -93,6 +96,30 @@ class RegisterViewModelTest {
 
         assertThat(viewModel.uiState.value.policyLinks)
             .isEqualTo(PolicyLinks(termsOfServiceUrl = "https://chat.example.com/terms"))
+    }
+
+    @Test
+    fun `the deployment logo heads register with its dark variant resolved against the server`() = runTest {
+        configFlow.value = StartupConfig(
+            interfaceConfig = InterfaceConfig(
+                logo = LogoConfig(url = "/images/logo.png", darkUrl = "https://cdn.example/dark.svg", iconUrl = "/icon.png"),
+            ),
+        )
+        viewModel = createViewModel()
+        advanceUntilIdle()
+
+        val logo = viewModel.uiState.value.logo
+        assertThat(logo).isEqualTo(DeploymentLogo("https://chat.example.com/images/logo.png", "https://cdn.example/dark.svg"))
+        assertThat(logo?.forTheme(darkTheme = true)).isEqualTo("https://cdn.example/dark.svg")
+    }
+
+    @Test
+    fun `a logo that is not http or app-relative is not shown`() = runTest {
+        configFlow.value = StartupConfig(interfaceConfig = InterfaceConfig(logo = LogoConfig(url = "javascript:alert(1)")))
+        viewModel = createViewModel()
+        advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.logo).isNull()
     }
 
     @Test
@@ -284,7 +311,23 @@ class RegisterViewModelTest {
     }
 
     @Test
-    fun `registration failure with null message uses default`() = runTest {
+    fun `a registration the access gateway refuses goes back to the gate instead of an error`() = runTest {
+        coEvery { authRepository.register(any(), any(), any(), any()) } returns
+            Result.Error(AccessGatewayException(), "gateway", FailureKind.AccessGateway)
+        viewModel = createViewModel()
+        advanceUntilIdle()
+
+        fillValidFields()
+        viewModel.register()
+        advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.gateBlocked).isTrue()
+        assertThat(viewModel.uiState.value.error).isNull()
+        assertThat(viewModel.uiState.value.registerError).isNull()
+    }
+
+    @Test
+    fun `registration failure with null message is worded by the screen`() = runTest {
         coEvery {
             authRepository.register(any(), any(), any(), any())
         } returns Result.Error(message = null)
@@ -296,7 +339,8 @@ class RegisterViewModelTest {
         viewModel.register()
         advanceUntilIdle()
 
-        assertThat(viewModel.uiState.value.error).isEqualTo("Registration failed")
+        assertThat(viewModel.uiState.value.registerError).isEqualTo(RegisterError.Failed)
+        assertThat(viewModel.uiState.value.error).isNull()
     }
 
     @Test

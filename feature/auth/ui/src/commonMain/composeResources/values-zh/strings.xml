@@ -32,6 +32,12 @@
     <string name="register_error_password_too_short">密码至少需要 %1$d 个字符。</string>
     <string name="register_error_password_mismatch">两次输入的密码不一致。</string>
     <string name="register_error_email_taken">此邮箱已注册账户，请直接登录。</string>
+    <string name="register_error_failed">注册失败。</string>
+    <string name="forgot_error_missing_email">请输入你的电子邮箱。</string>
+    <string name="forgot_error_failed">无法发送重置邮件。请检查网络连接后重试。</string>
+    <string name="reset_error_missing_password">请输入新密码。</string>
+    <string name="reset_error_invalid_link">此重置链接无效。请重新申请一个。</string>
+    <string name="reset_error_failed">无法重置你的密码。链接可能已过期。</string>
     <string name="confirm_password_label">确认密码</string>
     <string name="sign_up">注册</string>
     <string name="have_account_sign_in">已有账户？登录</string>
@@ -43,6 +49,8 @@
     <string name="send_reset_link">发送重置链接</string>
     <string name="check_your_email">请查收你的邮箱</string>
     <string name="reset_link_sent">我们已向 %1$s 发送了密码重置链接</string>
+    <string name="reset_link_label">重置链接</string>
+    <string name="reset_link_paste_hint">从邮件中复制链接并粘贴到此处，即可在应用中设置新密码。</string>
     <string name="reset_password_unavailable">未配置邮件发送。请联系管理员重置密码。</string>
     <string name="back_to_sign_in">返回登录</string>
 
@@ -90,6 +98,9 @@
 
     <!-- Custom server headers (issue #287) -->
     <string name="server_headers_advanced">高级</string>
+    <string name="openid_decline">我不接受</string>
+    <string name="openid_consent_title">继续前往 %1$s 之前</string>
+    <string name="openid_consent_body">请先查看此网站的政策。</string>
     <!-- SSO (in-app WebView) -->
     <string name="sso_risk_title">在应用内浏览器中登录？</string>
     <string name="sso_risk_body">包括 Google 在内的部分服务商并不正式支持这种方式，并可能随时封锁。请自行承担风险。</string>
@@ -180,6 +191,10 @@
     <string name="server_url_error_unreachable">无法访问服务器。请检查 URL 和网络连接。</string>
     <string name="server_url_error_timeout">连接超时。请检查 URL 后重试。</string>
     <string name="server_url_error_tls">此服务器的安全证书被拒绝：此设备不信任该证书、证书已过期，或证书是为其他地址签发的。如果服务器使用私有证书颁发机构，请在此设备上安装该机构的证书。</string>
+    <string name="server_url_error_tls_untrusted">此服务器的安全证书由这台设备不信任的机构签发。如果这是你的服务器，请查看它的证书，以便在此应用中信任它。</string>
+    <string name="server_url_error_tls_expired">此服务器的安全证书已过期。服务器所有者需要先续订证书，你才能连接。</string>
+    <string name="server_url_error_tls_not_yet_valid">此服务器的安全证书尚未生效。请检查这台设备的日期和时间是否正确。</string>
+    <string name="server_url_error_tls_wrong_host">此服务器的安全证书是为其他地址签发的。请检查你输入的地址。</string>
     <string name="server_url_error_cleartext">iOS 要求此地址使用 https://。请使用 https，或服务器的本地 IP 或 .local 名称。</string>
     <string name="server_url_error_access_gateway">服务器的访问网关拒绝了此请求。请在“高级”中检查网关请求头。</string>
     <string name="server_url_error_not_librechat">这似乎不是 LibreChat 服务器</string>
@@ -187,4 +202,7 @@
     <string name="server_url_error_redirect_loop">此地址重定向次数过多。</string>
     <string name="server_url_error_add_account_failed">无法开始添加帐号。请重试。</string>
     <string name="server_url_error_generic">无法连接到服务器</string>
+    <string name="server_url_connect_instead">改为连接到 %1$s</string>
+    <string name="server_url_error_tls_authority_changed">现在由另一个证书颁发机构为此服务器担保。工作网络和安全应用会这样做来检查流量。如果你预期这里不会如此，请不要连接。</string>
+    <string name="server_url_error_tls_identity_changed">此服务器的证书不是你信任的那一个。如果不是你更换的，可能有人正在拦截此连接：请不要登录。</string>
 </resources>

@@ -32,6 +32,12 @@
     <string name="register_error_password_too_short">A senha deve ter pelo menos %1$d caracteres.</string>
     <string name="register_error_password_mismatch">As senhas não coincidem.</string>
     <string name="register_error_email_taken">Já existe uma conta com este e-mail. Entre nela.</string>
+    <string name="register_error_failed">Não foi possível concluir o cadastro.</string>
+    <string name="forgot_error_missing_email">Digite seu e-mail.</string>
+    <string name="forgot_error_failed">Não foi possível enviar o e-mail de redefinição. Verifique sua conexão e tente novamente.</string>
+    <string name="reset_error_missing_password">Digite uma nova senha.</string>
+    <string name="reset_error_invalid_link">Este link de redefinição não é válido. Solicite um novo.</string>
+    <string name="reset_error_failed">Não foi possível redefinir sua senha. O link pode ter expirado.</string>
     <string name="confirm_password_label">Confirmar senha</string>
     <string name="sign_up">Cadastrar-se</string>
     <string name="have_account_sign_in">Já tem uma conta? Entre</string>
@@ -43,6 +49,8 @@
     <string name="send_reset_link">Enviar link de redefinição</string>
     <string name="check_your_email">Verifique seu e-mail</string>
     <string name="reset_link_sent">Enviamos um link de redefinição de senha para %1$s</string>
+    <string name="reset_link_label">Link de redefinição</string>
+    <string name="reset_link_paste_hint">Copie o link do e-mail e cole-o aqui para definir sua nova senha no app.</string>
     <string name="reset_password_unavailable">O envio de e-mails não está configurado. Fale com o administrador para redefinir sua senha.</string>
     <string name="back_to_sign_in">Voltar para entrar</string>
 
@@ -90,6 +98,9 @@
 
     <!-- Custom server headers (issue #287) -->
     <string name="server_headers_advanced">Avançado</string>
+    <string name="openid_decline">Não aceito</string>
+    <string name="openid_consent_title">Antes de continuar para %1$s</string>
+    <string name="openid_consent_body">Revise as políticas deste site.</string>
     <!-- SSO (in-app WebView) -->
     <string name="sso_risk_title">Entrar em um navegador dentro do app?</string>
     <string name="sso_risk_body">Alguns provedores, incluindo o Google, não oferecem suporte oficial a isso e podem bloquear a qualquer momento. Use por sua própria conta e risco.</string>
@@ -181,6 +192,10 @@
     <string name="server_url_error_unreachable">Não foi possível acessar o servidor. Verifique o URL e sua conexão.</string>
     <string name="server_url_error_timeout">A conexão expirou. Verifique o URL e tente novamente.</string>
     <string name="server_url_error_tls">O certificado de segurança deste servidor foi recusado: este dispositivo não confia nele, ele expirou ou foi emitido para outro endereço. Se o servidor usa uma autoridade certificadora privada, instale o certificado dessa autoridade neste dispositivo.</string>
+    <string name="server_url_error_tls_untrusted">O certificado de segurança deste servidor foi emitido por uma autoridade em que este dispositivo não confia. Se for o seu servidor, revise o certificado para confiar nele neste app.</string>
+    <string name="server_url_error_tls_expired">O certificado de segurança deste servidor expirou. O proprietário do servidor precisa renová-lo antes que você possa se conectar.</string>
+    <string name="server_url_error_tls_not_yet_valid">O certificado de segurança deste servidor ainda não é válido. Verifique se a data e a hora deste dispositivo estão corretas.</string>
+    <string name="server_url_error_tls_wrong_host">O certificado de segurança deste servidor foi emitido para outro endereço. Verifique o endereço digitado.</string>
     <string name="server_url_error_cleartext">O iOS exige https:// para este endereço. Use https, ou o IP local ou o nome .local do servidor.</string>
     <string name="server_url_error_access_gateway">O gateway de acesso do seu servidor recusou esta solicitação. Verifique os cabeçalhos do gateway em Avançado.</string>
     <string name="server_url_error_not_librechat">Este não parece ser um servidor LibreChat</string>
@@ -188,4 +203,7 @@
     <string name="server_url_error_redirect_loop">Este endereço redireciona vezes demais.</string>
     <string name="server_url_error_add_account_failed">Não foi possível começar a adicionar uma conta. Tente novamente.</string>
     <string name="server_url_error_generic">Não foi possível conectar ao servidor</string>
+    <string name="server_url_connect_instead">Conectar a %1$s em vez disso</string>
+    <string name="server_url_error_tls_authority_changed">Agora outra autoridade de certificação garante este servidor. Redes de trabalho e apps de segurança fazem isso para inspecionar o tráfego. Se você não espera isso aqui, não se conecte.</string>
+    <string name="server_url_error_tls_identity_changed">O certificado deste servidor não é aquele em que você confiou. Se você não o mudou, alguém pode estar interceptando esta conexão: não entre.</string>
 </resources>

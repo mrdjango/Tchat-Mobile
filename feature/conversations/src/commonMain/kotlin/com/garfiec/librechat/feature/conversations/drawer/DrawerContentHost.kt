@@ -50,8 +50,11 @@ fun DrawerContent(
     // The Workspace destination open in the tablet's content pane, highlighted in the footer. Null on
     // a phone, and while a chat is open.
     currentWorkspace: WorkspaceDestination? = null,
+    // The Usage row was tapped: the account's usage and billing (Settings › Account).
+    onUsageClick: () -> Unit = onSettingsClick,
     viewModel: DrawerViewModel = koinViewModel(),
     pinsViewModel: WorkspacePinsViewModel = koinViewModel(),
+    usageViewModel: DrawerUsageViewModel = koinViewModel(),
 ) {
     val uiState by viewModel.drawerUiState.collectAsStateWithLifecycle()
     // The field reads the query straight from its own state flow: the combined UI state carries it
@@ -63,11 +66,13 @@ fun DrawerContent(
     val projectLimits by viewModel.projectLimits.collectAsStateWithLifecycle()
     val libraryTab by viewModel.drawerLibraryTab.collectAsStateWithLifecycle()
     val workspace by viewModel.workspace.collectAsStateWithLifecycle()
+    val usage by usageViewModel.usage.collectAsStateWithLifecycle()
 
     // Drives the Running group's active-jobs poll and the stale-list reload: on only while this
     // surface is open and started.
     LifecycleStartEffect(viewModel, isOpen) {
         viewModel.setDrawerVisible(isOpen)
+        if (isOpen) usageViewModel.onDrawerShown()
         onStopOrDispose { viewModel.setDrawerVisible(false) }
     }
 
@@ -109,6 +114,8 @@ fun DrawerContent(
                 onSettingsClick = onSettingsClick,
                 onAccountClick = { showAccountSheet = true },
                 onSwitchAccountInPlace = onSwitchAccountInPlace,
+                usage = usage,
+                onUsageClick = onUsageClick,
             )
             // TCHAT: TensorGrid credit
             TchatCreditLine(accountId = accounts.firstOrNull { it.isActive }?.accountId, isOpen = isOpen)

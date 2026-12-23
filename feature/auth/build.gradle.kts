@@ -13,6 +13,7 @@ kotlin {
             implementation(project(":core:network"))
             implementation(project(":core:brand")) // TCHAT: ServerPinning for ServerUrlViewModel
             implementation(project(":core:logging"))
+            implementation(libs.ktor.http)
         }
         named("androidUnitTest").dependencies {
             implementation(libs.kotlinx.serialization.json)

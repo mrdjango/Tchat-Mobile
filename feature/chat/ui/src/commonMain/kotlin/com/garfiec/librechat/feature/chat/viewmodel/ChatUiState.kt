@@ -51,6 +51,7 @@ import com.garfiec.librechat.feature.chat.tchat.IMAGE_GEN_TOOL_KEY
 import com.garfiec.librechat.feature.chat.util.AskAnswerDraft
 import com.garfiec.librechat.feature.chat.util.BuiltInSearchProvider
 import com.garfiec.librechat.feature.chat.util.CatalogSkill
+import com.garfiec.librechat.feature.chat.util.MCP_SERVERS_PIN_KEY
 import com.garfiec.librechat.feature.chat.util.MessageNode
 import com.garfiec.librechat.feature.chat.util.ParameterTarget
 import com.garfiec.librechat.feature.chat.util.PendingUsage
@@ -69,9 +70,11 @@ import com.garfiec.librechat.feature.chat.util.branchReasoning
 import com.garfiec.librechat.feature.chat.util.builtInSearchProvider
 import com.garfiec.librechat.feature.chat.util.changedPartIndices
 import com.garfiec.librechat.feature.chat.util.composerReasoningSetting
+import com.garfiec.librechat.feature.chat.util.mcpServersPinned
 import com.garfiec.librechat.feature.chat.util.nearestBranchReasoning
 import com.garfiec.librechat.feature.chat.util.parameterTarget
 import com.garfiec.librechat.feature.chat.util.pickableSkills
+import com.garfiec.librechat.feature.chat.util.pinnedToolKeys
 import com.garfiec.librechat.feature.chat.util.presetTools
 import com.garfiec.librechat.feature.chat.util.reasoningTarget
 import com.garfiec.librechat.feature.chat.util.requiresSpec
@@ -80,6 +83,7 @@ import com.garfiec.librechat.feature.chat.util.skillPickRules
 import com.garfiec.librechat.feature.chat.util.stoppedReplyId
 import com.garfiec.librechat.feature.chat.util.summary
 import com.garfiec.librechat.feature.chat.util.thinkingChip
+import com.garfiec.librechat.feature.chat.util.toolCallLimitReplyId
 import com.garfiec.librechat.feature.chat.util.webSearchRoute
 
 /**
@@ -87,6 +91,7 @@ import com.garfiec.librechat.feature.chat.util.webSearchRoute
  * Not in [ToolConstants]: it is a file-delivery capability, not a tool the composer can toggle.
  */
 private const val FILE_CONTEXT_CAPABILITY = "context"
+private const val RESPONSES_API_PARAM = "useResponsesApi"
 
 /** Endpoint types the server sends a preset's `web_search` to (`getOpenAIConfig`, Anthropic, Google); bedrock takes none. */
 private val BUILT_IN_SEARCH_ENDPOINT_TYPES = setOf("openAI", "azureOpenAI", "anthropic", "google", "custom")
@@ -128,6 +133,7 @@ data class ChatUiState(
     val codeWorkspace: CodeWorkspaceUiState = CodeWorkspaceUiState(),
     /** The chat's pull request; written only by `PullRequestDelegate`. In memory, never Room. */
     val pullRequest: PullRequestUiState = PullRequestUiState(),
+    val history: ChatHistoryState = ChatHistoryState(),
     /**
      * Open-state for the full-screen zoomable media viewer (null = closed). Computed once on
      * tap by [ChatViewModel.openMedia] from a state snapshot, so the branch-media walk never
@@ -199,15 +205,6 @@ data class ChatUiState(
     val availableModels: Map<String, List<String>> get() = selection.availableModels
     val agents: List<Agent> get() = selection.agents
 
-    /**
-     * The agent whose replies leave out their author row, or null: under
-     * [FeatureGatesState.hidesSelectedAuthor], the chat's agent when the agents list knows it (web
-     * needs the agent resolved). Read where the reply view data is mapped.
-     */
-    val selectedAuthorAgentId: String?
-        get() = selectedModel.takeIf { id ->
-            gates.hidesSelectedAuthor && selectedEndpoint == EndpointConstants.AGENTS && agents.any { it.id == id }
-        }
     val agentsLoaded: Boolean get() = selection.agentsLoaded
     val selectedAgentProvider: String? get() = selection.selectedAgentProvider
     val selectedAgentStarters: List<String>? get() = selection.selectedAgentStarters
@@ -384,14 +381,20 @@ data class ChatUiState(
      * The `isCompactedLeaf` term is the one that is not obvious: compacting a leaf that is already
      * a finished compaction summarizes a summary, so the action is withheld there. An interrupted
      * one — still streaming, or failed — is not finished, and stays retryable.
+     *
+     * While a reply streams it is offered only where the server queues it into the run
+     * (`queuedCompactionEnabled`), once per run.
      */
     val canCompactNow: Boolean
         get() = gates.compactionEnabled &&
             Compaction.supportsCompaction(selectedEndpoint) &&
             !conversationId.isNullOrBlank() &&
-            !isStreaming &&
             canStartRun &&
-            compactionLeaf != null
+            if (isStreaming) {
+                gates.queuedCompactionEnabled && !content.isCompacting && !content.compactionQueued
+            } else {
+                compactionLeaf != null
+            }
 
     /**
      * The branch leaf a compaction would hang off: both the summary's parent and the server-side
@@ -467,6 +470,7 @@ data class ChatUiState(
     val runStatusSettled: Boolean get() = content.runStatusSettled
     val justSettledMessageId: String? get() = content.justSettledMessageId
     val isStreaming: Boolean get() = content.isStreaming
+    val startRefusal: String? get() = content.startRefusal
 
     /**
      * Whether the Compare Models menu item may act. A live comparison can't be turned off mid-reply
@@ -573,6 +577,12 @@ data class ChatUiState(
     val conversationTitle: String? get() = conversation.conversationTitle
 
     /**
+     * An Assistants chat on a server that retired them: the thread reads only, with the composer
+     * and every action that writes or starts a run replaced by a note (web's read-only pane).
+     */
+    val isConversationReadOnly: Boolean get() = conversation.endpointRetired && gates.retiredEndpointsReadOnly
+
+    /**
      * The chat is temporary: the conversation says so, or it has no id yet and the server forces
      * every new chat temporary (`retentionMode: "ephemeral"`). The second half is derived rather
      * than written so a send can't race the config; `StreamEvent.Created` latches it into the
@@ -628,7 +638,12 @@ data class ChatUiState(
     val builtInSearchProvider: BuiltInSearchProvider?
         get() {
             if (!showEphemeralTools) return null
-            return builtInSearchProvider(selectedEndpoint, webSearchDropParams, paramSettingsKey(selectedEndpoint, endpointConfigs))
+            return builtInSearchProvider(
+                selectedEndpoint,
+                webSearchDropParams,
+                paramSettingsKey(selectedEndpoint, endpointConfigs),
+                responsesApiOff = modelParameters.getValueForKey(RESPONSES_API_PARAM) == "false",
+            )
         }
 
     private val webSearchDropParams: List<String>
@@ -796,6 +811,7 @@ data class ChatUiState(
                 mcpAllowed = mcpServersEnabled,
                 specLabel = activeSpec?.displayLabel,
                 thinking = thinkingChip,
+                userPins = selection.toolPins,
             )
         }
 
@@ -980,10 +996,11 @@ data class ChatUiState(
             !it.actionId.isNullOrBlank() && (it.isToolApproval || it.isAskUserQuestion)
         }
 
-    /** Number of queued messages a Stop/error pause is holding (0 = none / not paused). Drives
-     *  the "Send queued" banner above the composer. */
+    /** Number of queued messages a Stop/error pause is holding that a "Send queued" tap could send
+     *  (0 = none / not paused). A row whose delivery the server couldn't confirm is never resent, so
+     *  it doesn't count, and alone it shows no banner. */
     val pausedQueueCount: Int
-        get() = if (isQueuePaused) messageQueue.size else 0
+        get() = if (isQueuePaused) messageQueue.count { it.server?.isAdmissionUnconfirmed != true } else 0
 
     /** The pause is holding a message the server refused, so the queue will not move on its own.
      *  Drives the explanation above the "Send queued" banner, shown even while a run streams. */
@@ -1000,23 +1017,6 @@ data class ChatUiState(
         get() = editingQueuedItem?.let { session ->
             messageQueue.filterNot { it.localId == session.original.localId }
         } ?: messageQueue
-
-    /**
-     * Bundle of the feature gates that flow into the composer ([ChatInput] →
-     * [ChatToolsSheetContent]), so the four are threaded as one value across both
-     * platforms instead of four parallel params. Built from the existing fields;
-     * see each property for its gating rule. (`presetsEnabled` is not included —
-     * it flows to the top bar, a different path.)
-     */
-    val chatInputGates: ChatInputGates
-        get() = ChatInputGates(
-            modelPickerShown = modelPickerShown,
-            parametersEnabled = parametersEnabled,
-            showEphemeralTools = toolbarShown,
-            fileUploadEnabled = fileUploadEnabled,
-            lockedTools = lockedTools,
-            lockedMcpServers = lockedMcpServers,
-        )
 
     /**
      * Whether the composer's memory toggle should be offered: the role/opt-out half from
@@ -1083,8 +1083,7 @@ data class ChatUiState(
             if (!fileUploadEnabled || !isCodeInterpreterAvailable || !runCodeEnabled) return false
             if (!config.resolveEndpointFileConfig(fileConfigEndpoint).legacyFileUploadUX) return false
             if (selectedEndpoint != EndpointConstants.AGENTS) return true
-            val agent = selection.agents.firstOrNull { it.id == selectedModel } ?: return false
-            return agent.tools?.contains(ToolConstants.EXECUTE_CODE) == true
+            return selectedAgentUploadTools()?.contains(ToolConstants.EXECUTE_CODE) == true
         }
 
     /**
@@ -1099,8 +1098,7 @@ data class ChatUiState(
             if (selectedEndpoint != EndpointConstants.AGENTS) {
                 return toolbarShown || ToolConstants.FILE_SEARCH in selection.effectiveTools
             }
-            val agent = selection.agents.firstOrNull { it.id == selectedModel } ?: return false
-            return agent.tools?.contains(ToolConstants.FILE_SEARCH) == true
+            return selectedAgentUploadTools()?.contains(ToolConstants.FILE_SEARCH) == true
         }
 
     /**
@@ -1115,7 +1113,7 @@ data class ChatUiState(
         } else {
             add(uploadRouteFor(mimeType))
         }
-        if (fileSearchUploadOffered && isTextExtractable(mimeType, serverVersion = gates.backendVersion)) {
+        if (fileSearchUploadOffered && textExtractable(mimeType)) {
             add(UploadRoute.FILE_SEARCH)
         }
     }
@@ -1133,8 +1131,12 @@ data class ChatUiState(
             endpointType = endpointConfigs[selectedEndpoint]?.type,
             agentProvider = routingAgentProvider,
             serverVersion = gates.backendVersion,
+            macroExcelParsed = gates.macroExcelTextSupported,
         )
     }
+
+    private fun textExtractable(mimeType: String?): Boolean =
+        isTextExtractable(mimeType, gates.backendVersion, gates.macroExcelTextSupported)
 
     /**
      * The agent provider a routing decision may be made against.
@@ -1153,7 +1155,7 @@ data class ChatUiState(
         if (!isFileContextAvailable) return false
         // A type the server cannot extract has exactly one usable mode however capable the
         // provider is: there is no second option to offer.
-        if (!isTextExtractable(mimeType, serverVersion = gates.backendVersion)) return false
+        if (!textExtractable(mimeType)) return false
         val endpointType = endpointConfigs[selectedEndpoint]?.type
         // An unresolved provider is not a *provider-only* file. Auto still routes it to PROVIDER —
         // guessing is what this feature refuses to do — but a user who asked to be asked every time
@@ -1204,6 +1206,15 @@ data class ChatUiState(
         }
 }
 
+/** The latest reply that hit the agent's tool-call limit, which the chat puts a notice under ([toolCallLimitReplyId]). */
+val ChatUiState.toolCallLimitReplyId: String?
+    get() = toolCallLimitReplyId(
+        displayMessages = displayMessages,
+        isStreaming = isStreaming,
+        hasPendingAction = pendingAction != null,
+        runStatusSettled = runStatusSettled,
+    )
+
 /** Where the composer's send routes while a reply is generating. See [ChatUiState.duringRunSendTarget]. */
 enum class DuringRunSendTarget {
     /** Resolve the live `ask_user_question` pause with the composer's text. */
@@ -1236,3 +1247,46 @@ fun DuringRunSendTarget.withStagedFiles(hasFiles: Boolean): DuringRunSendTarget 
 fun quotesSupportedOn(endpoint: String?): Boolean =
     !endpoint.equals("assistants", ignoreCase = true) &&
         !endpoint.equals("azureAssistants", ignoreCase = true)
+
+/** Web's `useAgentToolPermissions`: the VIEW route's tools, else the list's; null for an agent the list lacks. */
+private fun ChatUiState.selectedAgentUploadTools(): List<String>? {
+    val agent = selection.agents.firstOrNull { it.id == selectedModel } ?: return null
+    return selection.selectedAgentTools ?: agent.tools
+}
+
+/**
+ * The selected model is declared unable to read images: the spec's `vision`, else its endpoint's
+ * (the server resolves it the same way). Nothing declared means it can.
+ */
+val ChatUiState.modelDeclaresNoVision: Boolean
+    get() = (activeSpec?.vision ?: endpointConfigs[selectedEndpoint]?.vision) == false
+
+/** The model this turn goes to gets a note in place of each image: [modelDeclaresNoVision] or a text-only agent. */
+val ChatUiState.imagesReplacedByNote: Boolean
+    get() = modelDeclaresNoVision || (selectedEndpoint == EndpointConstants.AGENTS && selection.selectedAgentTextOnly)
+
+/**
+ * The pin keys kept on the settings line while off: the user's pins over the server's
+ * ([pinnedToolKeys]), plus [MCP_SERVERS_PIN_KEY] while the MCP servers launcher is pinned.
+ */
+val ChatUiState.pinnedToolsOnLine: Set<String>
+    get() {
+        val tools = pinnedToolKeys(pinnedTools, selection.toolPins)
+        val mcp = mcpServersPinned(pinnedTools, selection.toolPins, offeredMcpServers.map { it.name })
+        return if (mcp) tools + MCP_SERVERS_PIN_KEY else tools
+    }
+
+/**
+ * The feature gates that flow into the composer ([ChatInput] → [ChatToolsSheetContent]) as one
+ * value; see each property for its gating rule. `presetsEnabled` flows to the top bar instead.
+ */
+val ChatUiState.chatInputGates: ChatInputGates
+    get() = ChatInputGates(
+        modelPickerShown = modelPickerShown,
+        parametersEnabled = parametersEnabled,
+        showEphemeralTools = toolbarShown,
+        fileUploadEnabled = fileUploadEnabled,
+        imageAttachEnabled = !modelDeclaresNoVision,
+        lockedTools = lockedTools,
+        lockedMcpServers = lockedMcpServers,
+    )

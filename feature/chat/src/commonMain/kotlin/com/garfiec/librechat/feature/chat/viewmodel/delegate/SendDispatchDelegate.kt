@@ -7,6 +7,7 @@ import com.garfiec.librechat.core.common.identity.currentAccountId
 import com.garfiec.librechat.core.data.datastore.SettingsDataStore
 import com.garfiec.librechat.core.data.repository.ChatRepository
 import com.garfiec.librechat.core.data.repository.DraftRepository
+import com.garfiec.librechat.core.data.repository.SideChatTurnSettings
 import com.garfiec.librechat.core.logging.redact.LogRedactor
 import com.garfiec.librechat.core.model.Message
 import com.garfiec.librechat.core.model.ReasoningOverride
@@ -24,6 +25,7 @@ import com.garfiec.librechat.feature.chat.util.withChoice
 import com.garfiec.librechat.feature.chat.viewmodel.ChatNotice
 import com.garfiec.librechat.feature.chat.viewmodel.ChatRequestBuilder
 import com.garfiec.librechat.feature.chat.viewmodel.ChatScreenState
+import com.garfiec.librechat.feature.chat.viewmodel.ChatUiState
 import com.garfiec.librechat.feature.chat.viewmodel.ModelChoice
 import com.garfiec.librechat.feature.chat.viewmodel.QueuedMessage
 import com.garfiec.librechat.feature.chat.viewmodel.SendDispatchHandle
@@ -157,6 +159,29 @@ class SendDispatchDelegate(
         )
     }
 
+    /**
+     * The request fields the chat's next turn would send, without the composer's files, quotes,
+     * skills or one-turn reasoning choice: a side chat's turns carry them so the server builds the
+     * same prompt start (tools, instructions, parameters) and reuses the chat's prompt cache.
+     */
+    fun sideChatTurnSettings(): SideChatTurnSettings {
+        val state = handle.state
+        val choice = state.selection.choice.storedAgainst(state.modelSpecs)
+        val dispatch = requestBuilder.currentDispatch()
+        return SideChatTurnSettings(
+            endpoint = choice.endpoint,
+            model = choice.model,
+            endpointType = dispatch.endpointType,
+            key = dispatch.key,
+            modelDisplayLabel = dispatch.modelDisplayLabel,
+            agentId = choice.model.takeIf { choice.endpoint == EndpointConstants.AGENTS },
+            spec = choice.spec,
+            ephemeralAgent = requestBuilder.buildEphemeralAgent(),
+            modelParams = requestBuilder.buildModelParams(),
+            webSearch = requestBuilder.builtInWebSearch(),
+        )
+    }
+
     fun sendNow(text: String) {
         val spec = buildSendSpec(text) ?: return
         // The workspace row holds the send and says why; the button is disabled for the same reason.
@@ -169,9 +194,10 @@ class SendDispatchDelegate(
     }
 
     /**
-     * Sends an MCP App's approved message as a user turn on the chat's current selection, as
-     * web's `ask` with every composer override emptied: only [text]. The composer's draft, staged
-     * files, quotes, skill chips and one-turn reasoning choice are not read, taken or cleared.
+     * Sends an MCP App's approved message or a tool-call-limit notice's prompt as a user turn on the
+     * chat's current selection, as web's `ask` with every composer override emptied: only [text].
+     * The composer's draft, staged files, quotes, skill chips and one-turn reasoning choice are not
+     * read, taken or cleared.
      * False when the chat can't start a run now (a reply is running), so the App gets an error.
      */
     fun sendAppText(text: String): Boolean {
@@ -385,6 +411,25 @@ class SendDispatchDelegate(
         }
     }
 
+    /**
+     * A drain after a run the server started hangs from the reply the server named, once it is in
+     * the tree; anything else from the tail.
+     */
+    private fun parentFor(spec: QueuedMessage): String? =
+        spec.drainParentMessageId?.takeIf { id -> handle.state.messages.any { it.messageId == id } }
+            ?: handle.state.displayMessages.lastOrNull()?.message?.messageId
+
+    /**
+     * Waits, bounded by [REPLY_SETTLE_TIMEOUT_MS], for the reply [messageId] a drain is sent under
+     * to reach the tree, asking [reload] for the conversation once when it isn't there yet.
+     */
+    suspend fun awaitDrainParent(messageId: String, reload: (String) -> Unit) {
+        fun landed(state: ChatUiState) = state.messages.any { it.messageId == messageId }
+        if (landed(handle.state)) return
+        handle.state.conversationId?.let(reload)
+        withTimeoutOrNull(REPLY_SETTLE_TIMEOUT_MS) { handle.stateFlow.first(::landed) }
+    }
+
     /** Puts [text] in the composer for a send that follows at once, without saving it as a draft. */
     fun stageForSend(text: String) {
         if (text.isNotBlank()) handle.update { inputText = text }
@@ -497,7 +542,7 @@ class SendDispatchDelegate(
         }
 
         val conversationId = handle.state.conversationId
-        val lastMessageId = handle.state.displayMessages.lastOrNull()?.message?.messageId
+        val lastMessageId = parentFor(baseSpec)
 
         // Add optimistic user message to display immediately
         val optimisticMessage = Message(

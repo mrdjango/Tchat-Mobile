@@ -179,6 +179,8 @@
     <string name="end_after_tools_description">在工具执行完成后停止</string>
     <string name="label_hide_sequential_outputs">隐藏顺序输出</string>
     <string name="hide_sequential_description">隐藏中间的工具输出</string>
+    <string name="label_text_only_model">纯文本模型</string>
+    <string name="text_only_model_description">如果此智能体的模型无法读取图片，请开启此项。它会收到一条简短说明来代替每张图片，而链式调用或交接中的其他智能体仍能看到图片。</string>
     <string name="label_recursion_limit">递归上限</string>
     <string name="recursion_limit_description">递归工具调用的最大次数</string>
 
@@ -208,10 +210,9 @@
 
     <!-- Chain (sequential multi-agent) -->
     <string name="chain_agents_count">链式智能体（%1$d）</string>
-    <string name="chain_description">在此智能体之后依次运行的智能体。上限为 %1$d。</string>
-    <string name="no_chain_agents">未配置链式智能体。</string>
-    <string name="add_chain_agent">添加链式智能体</string>
-    <string name="chain_full">已达到链式智能体的最大数量。</string>
+    <string name="chain_deprecated">智能体链已弃用。现有链仍会运行。</string>
+    <string name="chain_migrate">新的编排请使用子智能体或交接。迁移前请先移除此链。</string>
+    <string name="remove_chain">移除链</string>
     <!-- Handoffs (graph edges) -->
     <string name="handoff_edges_count">交接边（%1$d）</string>
     <string name="handoff_edges_description">用于动态多智能体交接的图路由边。</string>
