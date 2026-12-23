@@ -45,7 +45,7 @@ class ChatModelLabelTest {
             endpointConfig = config,
         ).displayModel
         assertThat(label("claude-opus-4-8")).isEqualTo("Opus 4.8")
-        assertThat(label("other")).isEqualTo("other")
+        assertThat(label("other")).isEqualTo("Other") // TCHAT: no label → formatModelLabel, not the raw id
     }
 
     @Test
