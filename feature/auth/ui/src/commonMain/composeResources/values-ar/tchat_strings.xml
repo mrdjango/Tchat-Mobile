@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tchat_code_sent">أدخل الرمز المكوّن من 6 أرقام المرسل إلى %1$s.</string>
+    <string name="tchat_reset_next">افتح الرابط في البريد لاختيار كلمة مرور جديدة، ثم سجّل الدخول هنا.</string>
+    <string name="tchat_error_account_disabled">هذا الحساب معطّل. تواصل مع الدعم.</string>
+    <string name="tchat_error_password_rejected">اختر كلمة مرور أقوى: 8 أحرف على الأقل، ليست أرقامًا فقط، وليست شائعة، ولا تشبه اسمك أو بريدك.</string>
+    <string name="tchat_error_code_incorrect">الرمز غير صحيح.</string>
+    <string name="tchat_error_code_expired">لم يعد هذا الرمز صالحًا. اطلب رمزًا جديدًا.</string>
+    <string name="tchat_error_google_password_required">يوجد حساب بكلمة مرور لهذا البريد. سجّل الدخول بكلمة المرور تلك.</string>
+</resources>

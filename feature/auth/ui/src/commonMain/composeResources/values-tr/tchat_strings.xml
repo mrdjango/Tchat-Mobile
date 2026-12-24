@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tchat_code_sent">%1$s adresine gönderdiğimiz 6 haneli kodu girin.</string>
+    <string name="tchat_reset_next">Yeni bir parola seçmek için e-postadaki bağlantıyı açın, ardından buradan giriş yapın.</string>
+    <string name="tchat_error_account_disabled">Bu hesap devre dışı. Destek ile iletişime geçin.</string>
+    <string name="tchat_error_password_rejected">Daha güçlü bir parola seçin: en az 8 karakter, yalnızca rakam değil, yaygın değil, adınıza veya e-postanıza benzemiyor.</string>
+    <string name="tchat_error_code_incorrect">Kod doğru değil.</string>
+    <string name="tchat_error_code_expired">Bu kod artık geçerli değil. Yeni bir kod isteyin.</string>
+    <string name="tchat_error_google_password_required">Bu e-postanın parolalı bir hesabı zaten var. O parolayla giriş yapın.</string>
+</resources>

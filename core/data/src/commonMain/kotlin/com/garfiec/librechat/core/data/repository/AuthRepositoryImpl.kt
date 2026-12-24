@@ -49,7 +49,8 @@ internal const val INCOMPLETE_AUTH_MESSAGE = "The server's sign-in response was 
 class MissingRefreshCookieException :
     IllegalStateException("The server's session cookie never reached the app. A proxy in front of the server may be removing it.")
 
-@Suppress("LongParameterList") // debt: constructor dependencies
+// TCHAT: TooManyFunctions, for loginWithTchatCode.
+@Suppress("LongParameterList", "TooManyFunctions") // debt: constructor dependencies
 class AuthRepositoryImpl(
     private val authApi: AuthApi,
     private val userApi: UserApi,
@@ -170,6 +171,18 @@ class AuthRepositoryImpl(
         }.fireSessionTasksIfLoggedIn(previousAccountId) { outcome ->
             outcome is LoginOutcome.Success
         }
+    }
+
+    // TCHAT: [login] without its 2FA answers, which a TensorGrid account never gets from Tchat.
+    override suspend fun loginWithTchatCode(code: String): Result<User> {
+        val pending = accountSwitcher.pendingAdd
+        val previousAccountId = activeAccountProvider.currentAccountId()
+        return safeApiCall {
+            withAuthIdentity(pending) {
+                val session = acceptedSession(authApi.tchatSession(code))
+                commitSession(pending) { stageAuthenticatedSession(session) }
+            }
+        }.fireSessionTasksIfLoggedIn(previousAccountId)
     }
 
     @Suppress("TooGenericExceptionCaught") // any failure after staging must roll the pair back

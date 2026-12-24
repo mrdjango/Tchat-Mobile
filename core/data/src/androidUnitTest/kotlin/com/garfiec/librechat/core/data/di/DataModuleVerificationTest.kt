@@ -55,6 +55,7 @@ import com.garfiec.librechat.core.network.client.ServerTrustStore
 import com.garfiec.librechat.core.network.client.SwitchGate
 import com.garfiec.librechat.core.network.sse.SseClient
 import io.ktor.client.HttpClient
+import io.ktor.client.engine.HttpClientEngineFactory
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.serialization.json.Json
@@ -70,6 +71,7 @@ class DataModuleVerificationTest {
                 Application::class,
                 Lazy::class,
                 HttpClient::class,
+                HttpClientEngineFactory::class, // TCHAT: TensorGridAccountClient
                 CertificateTrustRegistry::class,
                 ServerTrustStore::class,
                 Json::class,

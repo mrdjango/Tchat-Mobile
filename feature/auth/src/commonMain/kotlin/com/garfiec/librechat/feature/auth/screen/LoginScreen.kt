@@ -6,7 +6,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.garfiec.librechat.core.brand.TchatBrand
 import com.garfiec.librechat.feature.auth.diagnostics.DiagnosticLogLink
 import com.garfiec.librechat.feature.auth.viewmodel.LoginViewModel
 import org.koin.compose.viewmodel.koinViewModel
@@ -71,12 +70,7 @@ fun LoginScreen(
     }
 
     LoginContent(
-        // TCHAT: an OIDC button the server left unlabelled reads TchatBrand.OIDC_FALLBACK_LABEL.
-        uiState = uiState.copy(
-            socialProviders = uiState.socialProviders.map {
-                if (it.label == null && it.id.equals("openid", ignoreCase = true)) it.copy(label = TchatBrand.OIDC_FALLBACK_LABEL) else it
-            },
-        ),
+        uiState = uiState,
         onEmailChange = viewModel::onEmailChanged,
         onPasswordChange = viewModel::onPasswordChanged,
         onLogin = viewModel::login,

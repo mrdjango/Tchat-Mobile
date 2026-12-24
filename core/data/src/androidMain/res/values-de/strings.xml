@@ -2,5 +2,5 @@
 <resources>
     <string name="gate_sign_in_channel">Anmeldung</string>
     <string name="gate_sign_in_title">Anmeldung beim Gateway des Servers</string>
-    <string name="gate_sign_in_text">Schließe die Anmeldung im Browser ab, um zu Switchboard zurückzukehren.</string>
+    <string name="gate_sign_in_text">Schließe die Anmeldung im Browser ab, um zu Tchat zurückzukehren.</string>
 </resources>

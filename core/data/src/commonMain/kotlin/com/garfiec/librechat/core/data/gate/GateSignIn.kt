@@ -9,11 +9,7 @@ import com.garfiec.librechat.core.network.api.GateOAuthResult
 import io.ktor.http.URLBuilder
 import io.ktor.http.Url
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.selects.select
-import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * A one-shot HTTP listener on the loopback interface that receives the gate's authorization response.
@@ -131,7 +127,8 @@ class GateSignIn(
                 is Target.Ready -> target.url
                 is Target.Refused -> return target.result
             }
-            val callback = awaitBrowserCallback(receiver, authorizeUrl) ?: return GateSignInResult.Cancelled
+            // TCHAT: moved to BrowserCallback.kt, which Google sign-in shares.
+            val callback = awaitBrowserCallback(receiver, browser, authorizeUrl) ?: return GateSignInResult.Cancelled
             checkCallback(callback, state, discovery.issuer)?.let { return it }
             exchange(serverUrl, portalUrl, clientId, discovery, callback.getValue("code"), redirectUri, pkce)
         } catch (e: CancellationException) {
@@ -143,31 +140,6 @@ class GateSignIn(
             receiver.close()
         }
     }
-
-    /**
-     * The callback, with the app back in front, or null when the user left the browser first. Back in
-     * front first: Android blocks a backgrounded app's network, so the code exchange would fail.
-     */
-    private suspend fun awaitBrowserCallback(receiver: LoopbackReceiver, authorizeUrl: String): Map<String, String>? =
-        withTimeoutOrNull(SIGN_IN_TIMEOUT_MILLIS) {
-            coroutineScope {
-                val callback = async { receiver.awaitCallback(RETURN_PAGE) }
-                val browserGone = async { browser.open(authorizeUrl) }
-                val first = select {
-                    callback.onAwait { it }
-                    browserGone.onAwait { null }
-                }
-                // The browser can be gone a moment before the form post it sent lands.
-                val result = first ?: withTimeoutOrNull(LATE_CALLBACK_MILLIS) { callback.await() }
-                callback.cancel()
-                if (result != null && first != null) {
-                    browser.close()
-                    withTimeoutOrNull(RETURN_TO_APP_MILLIS) { browserGone.await() }
-                }
-                browserGone.cancel()
-                result
-            }
-        }
 
     private fun authorizationRequest(
         serverUrl: String,
@@ -230,16 +202,6 @@ class GateSignIn(
     }
 
     internal companion object {
-        const val SIGN_IN_TIMEOUT_MILLIS = 10 * 60_000L
-        const val LATE_CALLBACK_MILLIS = 1_500L
-        const val RETURN_TO_APP_MILLIS = 5_000L
-
-        /** Answered to the browser at the loopback address once the code has arrived. */
-        const val RETURN_PAGE = "<!doctype html><html><head><meta charset=\"utf-8\">" +
-            "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Switchboard</title>" +
-            "<style>body{font-family:system-ui,sans-serif;margin:24px;line-height:1.5}</style></head>" +
-            "<body><h2>Signed in</h2><p>You can return to Switchboard.</p></body></html>"
-
         /** Null when the callback is good, else why not. */
         fun checkCallback(callback: Map<String, String>, state: String, issuer: String): GateSignInResult? {
             callback["error"]?.let { return GateSignInResult.Refused(it, callback["error_description"]) }

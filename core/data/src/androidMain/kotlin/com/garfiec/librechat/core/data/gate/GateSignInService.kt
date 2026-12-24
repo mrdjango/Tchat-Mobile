@@ -26,7 +26,7 @@ internal class GateSignInService : Service() {
         )
         val notification = Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_lock_lock)
-            .setContentTitle(getString(R.string.gate_sign_in_title))
+            .setContentTitle(getString(R.string.gate_sign_in_channel)) // TCHAT: also shown during Google sign-in
             .setContentText(getString(R.string.gate_sign_in_text))
             .setOngoing(true)
             .build()

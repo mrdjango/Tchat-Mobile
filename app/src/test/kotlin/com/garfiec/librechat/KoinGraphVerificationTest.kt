@@ -92,6 +92,7 @@ import com.garfiec.librechat.core.data.repository.UserRepository
 import com.garfiec.librechat.core.data.repository.WebSearchReadinessRepository
 import com.garfiec.librechat.core.data.search.MessageSearchRepository
 import com.garfiec.librechat.core.data.share.ShareLinkControllerFactory
+import com.garfiec.librechat.core.data.tchat.TchatSignIn
 import com.garfiec.librechat.core.data.update.AppInstallSource
 import com.garfiec.librechat.core.data.update.AppUpdateRepository
 import com.garfiec.librechat.core.data.util.ForegroundRoleRefresh
@@ -283,6 +284,7 @@ class KoinGraphVerificationTest {
             BackgroundTaskRepository::class,
             ChatRepository::class,
             ConfigRepository::class,
+            TchatSignIn::class, // TCHAT
             ConversationRepository::class,
             DraftRepository::class,
             EndpointTokenRepository::class,
@@ -356,6 +358,7 @@ class KoinGraphVerificationTest {
             "io.ktor.client.HttpClient",
             "io.ktor.client.engine.HttpClientEngine",
             "io.ktor.client.engine.HttpClientEngineConfig",
+            "io.ktor.client.engine.HttpClientEngineFactory", // TCHAT: TensorGridAccountClient
             "kotlinx.serialization.json.Json",
             "androidx.datastore.core.DataStore",
         )

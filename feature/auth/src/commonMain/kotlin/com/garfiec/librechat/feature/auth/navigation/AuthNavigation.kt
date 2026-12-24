@@ -8,7 +8,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
 import com.garfiec.librechat.feature.auth.screen.ForgotPasswordScreen
-import com.garfiec.librechat.feature.auth.screen.LoginScreen
 import com.garfiec.librechat.feature.auth.screen.RegisterScreen
 import com.garfiec.librechat.feature.auth.screen.ResetPasswordScreen
 import com.garfiec.librechat.feature.auth.screen.ServerUrlScreen
@@ -17,6 +16,7 @@ import com.garfiec.librechat.feature.auth.screen.TermsScreen
 import com.garfiec.librechat.feature.auth.screen.TwoFactorScreen
 import com.garfiec.librechat.feature.auth.screen.TwoFactorSetupScreen
 import com.garfiec.librechat.feature.auth.screen.VerifyEmailScreen
+import com.garfiec.librechat.feature.auth.tchat.TchatSignInScreen
 import com.garfiec.librechat.feature.auth.viewmodel.RegisterOutcome
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -155,34 +155,12 @@ fun EntryProviderScope<NavKey>.authEntries(
         // Same screen + ViewModel class as Login; the VM detects add mode via the pending add
         // session (set by the AddAccountServerUrl step) and the auth repository routes the sign-in
         // to the pending server. Success completes the add and lands on the new account's chat.
-        LoginScreen(
-            onLoginSuccess = onAuthComplete,
-            onNavigateToRegister = { onNavigate(Register) },
-            onNavigateToForgotPassword = { onNavigate(ForgotPassword) },
-            onNavigateToTwoFactor = { tempToken ->
-                onNavigate(TwoFactor(tempToken = tempToken))
-            },
-            onNavigateToTwoFactorSetup = { tempToken -> onNavigate(TwoFactorSetup(tempToken = tempToken)) },
-            onNavigateToSso = { provider -> onNavigate(SsoLogin(provider)) },
-            onNavigateToVerifyEmail = { email -> onNavigate(VerifyEmail(email, sendNow = true)) },
-            onReturnToGate = gateReturn::send,
-            onBack = onBack,
-        )
+        // TCHAT: was LoginScreen. Tchat signs in on its own screen, never in a web view.
+        TchatSignInScreen(onSignedIn = onAuthComplete, onBack = onBack)
     }
     entry<Login> {
-        LoginScreen(
-            onLoginSuccess = onAuthComplete,
-            onNavigateToRegister = { onNavigate(Register) },
-            onNavigateToForgotPassword = { onNavigate(ForgotPassword) },
-            onNavigateToTwoFactor = { tempToken ->
-                onNavigate(TwoFactor(tempToken = tempToken))
-            },
-            onNavigateToTwoFactorSetup = { tempToken -> onNavigate(TwoFactorSetup(tempToken = tempToken)) },
-            onNavigateToSso = { provider -> onNavigate(SsoLogin(provider)) },
-            onNavigateToVerifyEmail = { email -> onNavigate(VerifyEmail(email, sendNow = true)) },
-            onReturnToGate = gateReturn::send,
-            onUseAnotherAccount = signInEscape.actionOrNull(),
-        )
+        // TCHAT: was LoginScreen, as above.
+        TchatSignInScreen(onSignedIn = onAuthComplete, onUseAnotherAccount = signInEscape.actionOrNull())
     }
     entry<SsoLogin> { key ->
         SsoLoginScreen(
