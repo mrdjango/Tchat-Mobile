@@ -164,6 +164,8 @@ import com.garfiec.librechat.core.data.search.SearchIndexMaintenance
 import com.garfiec.librechat.core.data.search.SearchIndexState
 import com.garfiec.librechat.core.data.search.SearchIndexWindow
 import com.garfiec.librechat.core.data.share.ShareLinkControllerFactory
+import com.garfiec.librechat.core.data.tchat.TchatSignIn
+import com.garfiec.librechat.core.data.tchat.TensorGridAccountClient
 import com.garfiec.librechat.core.data.update.UpdateCheckCoordinator
 import com.garfiec.librechat.core.data.update.UpdateCheckStore
 import com.garfiec.librechat.core.data.util.AccountLabelBackfillSessionTask
@@ -181,6 +183,7 @@ import com.garfiec.librechat.core.network.client.AccountReadyGate
 import com.garfiec.librechat.core.network.client.GateCredentialProvider
 import com.garfiec.librechat.core.network.client.ServerHeadersProvider
 import com.garfiec.librechat.core.network.client.ServerUrlProvider
+import io.ktor.client.engine.HttpClientEngineFactory
 import kotlinx.coroutines.CoroutineScope
 import org.koin.core.module.Module
 import org.koin.core.module.dsl.factoryOf
@@ -693,6 +696,9 @@ val dataModule = module {
     single<TchatModelCatalogRepository> { TchatModelCatalogRepositoryImpl(api = get()) }
     single { TchatSettingsStore(dataStore = get()) }
     single<TchatCreditRepository> { TchatCreditRepositoryImpl(api = get()) } // TCHAT: drawer credit line
+    // TCHAT: the app's own sign-in; a factory, so each sign-in screen holds a session of its own.
+    factory { TensorGridAccountClient(engineFactory = get<HttpClientEngineFactory<*>>(), json = get()) }
+    factoryOf(::TchatSignIn)
     singleOf(::WebSearchReadinessRepository)
     singleOf(::TagChangeSignal)
     single<TagRepository> {

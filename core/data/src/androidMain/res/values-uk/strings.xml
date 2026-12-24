@@ -2,5 +2,5 @@
 <resources>
     <string name="gate_sign_in_channel">Вхід</string>
     <string name="gate_sign_in_title">Вхід через шлюз сервера</string>
-    <string name="gate_sign_in_text">Завершіть вхід у браузері, щоб повернутися до Switchboard.</string>
+    <string name="gate_sign_in_text">Завершіть вхід у браузері, щоб повернутися до Tchat.</string>
 </resources>

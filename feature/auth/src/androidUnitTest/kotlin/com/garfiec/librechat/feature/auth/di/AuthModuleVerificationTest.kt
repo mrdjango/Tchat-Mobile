@@ -12,6 +12,7 @@ import com.garfiec.librechat.core.data.repository.BannerRepository
 import com.garfiec.librechat.core.data.repository.ConfigRepository
 import com.garfiec.librechat.core.data.repository.ServerRepository
 import com.garfiec.librechat.core.data.repository.UserRepository
+import com.garfiec.librechat.core.data.tchat.TchatSignIn
 import com.garfiec.librechat.core.logging.DiagnosticLogRepository
 import com.garfiec.librechat.core.network.client.CertificateTrustRegistry
 import org.junit.Test
@@ -32,6 +33,7 @@ class AuthModuleVerificationTest {
                 CertificateTrustRegistry::class,
                 UserRepository::class,
                 SsoRiskDataStore::class,
+                TchatSignIn::class, // TCHAT
                 AccountSwitcher::class,
                 AccountRoster::class,
                 DiagnosticLogRepository::class,

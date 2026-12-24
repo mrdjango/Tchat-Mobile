@@ -10,15 +10,8 @@ object TchatBrand {
 
     const val APP_NAME: String = "Tchat"
 
-    /** Matches `registration.socialLogins: ['openid']` in deploy/tchat/librechat.yaml. */
-    const val OIDC_PROVIDER: String = "openid"
-
-    /**
-     * Shown only until the server's own `openidLabel` (from `OPENID_BUTTON_LABEL`) resolves, or if
-     * it's ever absent. deploy/tchat/env.example already sets `OPENID_BUTTON_LABEL=Continue with
-     * TensorGrid`, so in practice the server-supplied label wins and this is just a safety net.
-     */
-    const val OIDC_FALLBACK_LABEL: String = "Continue with TensorGrid"
+    /** Where Tchat accounts live. The app signs in here itself, then hands Tchat a one-time code. */
+    const val ACCOUNT_URL: String = "https://tensorgrid.space"
 
     /**
      * Whether to show the generic Switchboard settings for talking to an arbitrary,

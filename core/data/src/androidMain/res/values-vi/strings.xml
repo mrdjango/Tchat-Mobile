@@ -2,5 +2,5 @@
 <resources>
     <string name="gate_sign_in_channel">Đăng nhập</string>
     <string name="gate_sign_in_title">Đang đăng nhập vào cổng của máy chủ</string>
-    <string name="gate_sign_in_text">Hoàn tất trong trình duyệt để quay lại Switchboard.</string>
+    <string name="gate_sign_in_text">Hoàn tất trong trình duyệt để quay lại Tchat.</string>
 </resources>

@@ -52,6 +52,10 @@ fun RegisterContent(
     modifier: Modifier = Modifier,
     /** The diagnostic-log export offered under a connection error; nothing by default. */
     diagnosticLogLink: @Composable () -> Unit = {},
+    /** TCHAT: TensorGrid accounts have no username. */
+    showUsername: Boolean = true,
+    /** TCHAT: more ways to sign up, under the button. */
+    otherWays: @Composable () -> Unit = {},
 ) {
     Column(
         modifier = modifier
@@ -92,17 +96,19 @@ fun RegisterContent(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            AdaptiveOutlinedTextField(
-                value = uiState.username,
-                onValueChange = onUsernameChange,
-                label = { Text(stringResource(Res.string.username_optional_label)) },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                keyboardOptions = VerbatimKeyboardOptions,
-                enabled = !uiState.isLoading,
-            )
+            if (showUsername) {
+                AdaptiveOutlinedTextField(
+                    value = uiState.username,
+                    onValueChange = onUsernameChange,
+                    label = { Text(stringResource(Res.string.username_optional_label)) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    keyboardOptions = VerbatimKeyboardOptions,
+                    enabled = !uiState.isLoading,
+                )
 
-            Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(12.dp))
+            }
 
             AdaptiveOutlinedTextField(
                 value = uiState.email,
@@ -173,6 +179,8 @@ fun RegisterContent(
                 Text(stringResource(if (uiState.isLoading) Res.string.progress_creating_account else Res.string.sign_up))
             }
 
+            otherWays()
+
             Spacer(modifier = Modifier.height(16.dp))
 
             TextButton(onClick = onNavigateToLogin) {
@@ -187,6 +195,7 @@ fun RegisterContent(
 @Composable
 private fun registerErrorText(error: RegisterError, minPasswordLength: Int): String = when (error) {
     RegisterError.MissingFields -> stringResource(Res.string.register_error_missing_fields)
+    RegisterError.InvalidEmail -> stringResource(Res.string.login_error_invalid_email) // TCHAT
     RegisterError.PasswordTooShort -> stringResource(Res.string.register_error_password_too_short, minPasswordLength)
     RegisterError.PasswordMismatch -> stringResource(Res.string.register_error_password_mismatch)
     RegisterError.EmailTaken -> stringResource(Res.string.register_error_email_taken)

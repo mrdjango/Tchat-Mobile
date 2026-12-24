@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tchat_code_sent">Gib den 6-stelligen Code ein, den wir an %1$s gesendet haben.</string>
+    <string name="tchat_reset_next">Öffne den Link in der E-Mail, um ein neues Passwort festzulegen, und melde dich dann hier an.</string>
+    <string name="tchat_error_account_disabled">Dieses Konto ist deaktiviert. Wende dich an den Support.</string>
+    <string name="tchat_error_password_rejected">Wähle ein stärkeres Passwort: mindestens 8 Zeichen, nicht nur Ziffern, nicht gängig und nicht deinem Namen oder deiner E-Mail ähnlich.</string>
+    <string name="tchat_error_code_incorrect">Der Code ist nicht richtig.</string>
+    <string name="tchat_error_code_expired">Dieser Code funktioniert nicht mehr. Fordere einen neuen an.</string>
+    <string name="tchat_error_google_password_required">Für diese E-Mail gibt es bereits ein Konto mit Passwort. Melde dich mit diesem Passwort an.</string>
+</resources>

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tchat_code_sent">کد ۶ رقمی ارسال‌شده به %1$s را وارد کنید.</string>
+    <string name="tchat_reset_next">با لینک داخل ایمیل رمز عبور جدید را تعیین کنید و سپس همین‌جا وارد شوید.</string>
+    <string name="tchat_error_account_disabled">این حساب غیرفعال شده است. با پشتیبانی تماس بگیرید.</string>
+    <string name="tchat_error_password_rejected">رمز قوی‌تری انتخاب کنید: دست‌کم ۸ نویسه، نه فقط عدد، نه رمزهای رایج و نه شبیه نام یا ایمیل شما.</string>
+    <string name="tchat_error_code_incorrect">کد درست نیست.</string>
+    <string name="tchat_error_code_expired">این کد دیگر کار نمی‌کند. کد جدید بگیرید.</string>
+    <string name="tchat_error_google_password_required">با این ایمیل قبلاً حسابی با رمز عبور ساخته شده است. با همان رمز وارد شوید.</string>
+</resources>

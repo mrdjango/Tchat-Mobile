@@ -11,8 +11,8 @@ so nothing gets hardcoded into a file upstream also edits.
 
 ## The convention
 
-1. **`:core:brand`** (`core/brand/`) holds every Tchat-specific constant — server URL, app name,
-   OIDC provider id/fallback label. Nothing outside this module inlines a Tchat string.
+1. **`:core:brand`** (`core/brand/`) holds every Tchat-specific constant — server URL, account
+   (TensorGrid) URL, app name. Nothing outside this module inlines a Tchat string.
 2. Every upstream file this fork touches carries a `// TCHAT:` comment. Find the whole delta with:
    ```bash
    git grep 'TCHAT:'
@@ -216,34 +216,32 @@ in `design/model-selection-requirements.md`.
   could never read). The fork rebuilt it on an app-owned WebView (`OAuthWebView`); upstream then
   fixed the same bug independently and more thoroughly in garfiec/Librechat-Mobile#375
   (`SsoLoginScreen` + `SsoWebView`). The 2026-10-10 upstream sync **dropped the fork's
-  `OAuthWebView` in favour of upstream's** — see "OIDC" below.
-- **The server's own `openidLabel` / `openidAutoRedirect` (`StartupConfig`) are parsed upstream
-  and never read.** Still fork-only: `LoginViewModel` surfaces both through `LoginUiState`;
-  `LoginScreen` labels the `openid` button with the server's `OPENID_BUTTON_LABEL` (falling back
-  to `TchatBrand.OIDC_FALLBACK_LABEL`) and honours `OPENID_AUTO_REDIRECT` by calling upstream's
-  own `onSsoProviderSelected(TchatBrand.OIDC_PROVIDER)` once per screen instance (a
-  `rememberSaveable` latch, so backing out of the SSO screen lands on a usable login screen).
+  `OAuthWebView` in favour of upstream's**. Sign-in no longer uses either, see below.
 
-## OIDC: upstream's in-app WebView
+## Sign-in: the app's own screens
 
-Sign-in runs on upstream's `SsoLogin(provider)` route (`feature/auth/CLAUDE.md` → "OAuth Flow"
-documents it). Nothing in that flow is fork-specific; the fork only adds the label and
-auto-redirect above. Things worth knowing for Tchat:
+People sign in to **TensorGrid** from inside the app; Tchat's server then opens the session. The
+`Login` and `AddAccountLogin` routes show `TchatSignInScreen` (`feature/auth/.../tchat/`) instead of
+upstream's `LoginScreen`, so upstream's `SsoLogin` web view can no longer be reached. Upstream's
+screens, view models and routes stay in place, unused, so syncs merge cleanly.
 
-- **One-time warning.** Upstream shows an "in-app browser" risk dialog before the first social
-  sign-in (`SsoRiskDataStore`), auto-redirect included. It is aimed at providers like Google that
-  may block embedded browsers; TensorGrid's own OIDC is not one of them, but the dialog is kept as
-  upstream ships it.
-- **Every sign-in starts from an empty cookie jar** — Android wipes it before each round-trip and
-  iOS uses a non-persistent `WKWebsiteDataStore`. That is deliberate upstream (a leftover provider
-  session would otherwise silently sign the next user in as the previous one), and it means a
-  TensorGrid session is never reused: the user enters TensorGrid credentials on every sign-in,
-  not just once per install as under the fork's old `OAuthWebView`.
-- **No SSO with the system browser.** An embedded WebView never sees the user's Chrome/Safari
-  session. The fix that would give real SSO is RFC 8252 (system browser + a custom-scheme
-  redirect + code exchange), and it needs a **Tchat backend change**: LibreChat's `oauthHandler`
-  (`api/server/controllers/auth/oauth.js`) always redirects to `domains.client`, with no way for a
-  client to ask for a native-app redirect. Out of scope unless this becomes a real complaint.
+1. Password, new account or Google opens a TensorGrid session (`TensorGridAccountClient`, in
+   `:core:data`). It stays in memory and has its own HTTP client, so its cookies never mix with the
+   Tchat server's tokens. The password goes to `TchatBrand.ACCOUNT_URL` only and is never stored.
+2. TensorGrid asks for the 6-digit email code when the address is not verified yet. It sets a new
+   wallet's currency from the phone's time zone (Tehran: Toman, anywhere else: US dollars) and the app
+   shows no page for it.
+3. TensorGrid gives a one-time code, and `POST /api/tchat/session` on the Tchat server trades it for
+   a normal Tchat session (`AuthRepository.loginWithTchatCode`). From there nothing is fork-specific.
+
+- **Google runs in the system browser** and returns to `http://127.0.0.1:<port>/callback`, sharing
+  the access gateway's loopback listener (`BrowserCallback.kt`, moved out of `GateSignIn.kt`). Google
+  refuses embedded web views, so don't move it into one.
+- **A session lasts 60 days from sign-in** and is not extended by use. The Tchat server sets that;
+  its web app stays at 7 days. A TensorGrid password change ends it at the next token refresh.
+- **Password reset finishes on the website**, from the link in the email.
+- **Server side:** `Tchat/deploy/tchat/OIDC.md` → "Mobile clients". TensorGrid and Tchat must both be
+  deployed before an app build with these screens is released.
 
 ## Server-side prerequisite
 

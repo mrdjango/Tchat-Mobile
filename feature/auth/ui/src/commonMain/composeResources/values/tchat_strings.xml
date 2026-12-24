@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tchat_code_sent">Enter the 6-digit code we sent to %1$s.</string>
+    <string name="tchat_reset_next">Open the link in the email to choose a new password, then sign in here.</string>
+    <string name="tchat_error_account_disabled">This account is disabled. Contact support.</string>
+    <string name="tchat_error_password_rejected">Choose a stronger password: at least 8 characters, not only numbers, not common, and not similar to your name or email.</string>
+    <string name="tchat_error_code_incorrect">That code is not correct.</string>
+    <string name="tchat_error_code_expired">This code no longer works. Request a new one.</string>
+    <string name="tchat_error_google_password_required">This email already has an account with a password. Sign in with that password.</string>
+</resources>

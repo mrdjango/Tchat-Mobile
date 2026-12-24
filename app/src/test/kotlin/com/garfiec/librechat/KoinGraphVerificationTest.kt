@@ -356,6 +356,7 @@ class KoinGraphVerificationTest {
             "io.ktor.client.HttpClient",
             "io.ktor.client.engine.HttpClientEngine",
             "io.ktor.client.engine.HttpClientEngineConfig",
+            "io.ktor.client.engine.HttpClientEngineFactory", // TCHAT: TensorGridAccountClient
             "kotlinx.serialization.json.Json",
             "androidx.datastore.core.DataStore",
         )

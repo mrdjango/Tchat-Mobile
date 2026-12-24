@@ -48,6 +48,17 @@ class AuthApi constructor(
         return LoginResult(body, refreshToken)
     }
 
+    /** TCHAT: trades a one-time TensorGrid code for a Tchat session; answers like [login]. */
+    suspend fun tchatSession(code: String): LoginResult {
+        val httpResponse = client.post {
+            url { path("api/tchat/session") }
+            setBody(mapOf("code" to code))
+            unauthorizedIsVerdict()
+        }
+        val body = httpResponse.body<LoginResponse>()
+        return LoginResult(body, CookieHelper.extractRefreshToken(httpResponse.headers))
+    }
+
     suspend fun register(
         name: String,
         email: String,

@@ -12,6 +12,9 @@ import com.garfiec.librechat.core.model.response.TwoFactorSetupResponse
 @Suppress("TooManyFunctions") // debt: 21 functions
 interface AuthRepository {
     suspend fun login(email: String, password: String): Result<LoginOutcome>
+
+    /** TCHAT: signs in with the one-time code TensorGrid gave the app. */
+    suspend fun loginWithTchatCode(code: String): Result<User>
     suspend fun loginWithOAuthToken(cookies: AuthCookies): Result<User>
 
     /**

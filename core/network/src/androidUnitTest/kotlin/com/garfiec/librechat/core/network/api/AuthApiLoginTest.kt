@@ -81,6 +81,29 @@ class AuthApiLoginTest {
         assertThat(result.refreshToken).isEqualTo("rt-1")
     }
 
+    // TCHAT
+    @Test
+    fun `tchatSession posts the one-time code and keeps the refresh cookie`() = runTest {
+        var sent = ""
+        val engine = MockEngine { request ->
+            sent = request.url.encodedPath + " " + String(request.body.toByteArray())
+            respond(
+                content = """{"token":"jwt-1","user":{"_id":"u1","email":"a@b.com"}}""",
+                status = HttpStatusCode.OK,
+                headers = headersOf(
+                    HttpHeaders.ContentType to listOf("application/json"),
+                    HttpHeaders.SetCookie to listOf("refreshToken=rt-1; Path=/; HttpOnly"),
+                ),
+            )
+        }
+
+        val result = api(engine).tchatSession("one-time")
+
+        assertThat(sent).isEqualTo("""/api/tchat/session {"code":"one-time"}""")
+        assertThat(result.response.token).isEqualTo("jwt-1")
+        assertThat(result.refreshToken).isEqualTo("rt-1")
+    }
+
     @Test
     fun `verifyTempToken sends a TOTP code as token with no backupCode`() = runTest {
         var body: String? = null
